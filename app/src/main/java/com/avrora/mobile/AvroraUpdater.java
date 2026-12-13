@@ -6,6 +6,11 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
 import android.widget.*;
+import android.view.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.*;
+import android.content.res.ColorStateList;
 import org.json.*;
 import java.io.*;
 import java.net.*;
@@ -19,6 +24,9 @@ final class AvroraUpdater {
     static final long LIMIT=64L*1024*1024, INTERVAL=6L*60*60*1000;
     final MainActivity a;
     boolean busy, prompt;
+    Dialog updateDialog;
+    TextView downloadStatus,downloadAmount;
+    ProgressBar downloadBar;
     AvroraUpdater(MainActivity activity){a=activity;}
     File apk(){return new File(a.getCacheDir(),"avrora-update.apk");}
     boolean visible(){return !a.isFinishing()&&!a.isDestroyed()&&!a.stopped;}
@@ -28,7 +36,7 @@ final class AvroraUpdater {
     String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
     void settings(){
         Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Обновление AVRORA");
-        l.addView(a.label("Установлена версия "+installedName(),16,a.fg));
+        long currentCode=0;try{currentCode=installedCode();}catch(Exception ignored){}l.addView(versionBlock("Установлена версия",installedName(),"Сборка "+currentCode,false),new LinearLayout.LayoutParams(-1,-2));gap(l,10);
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->a.prefs.edit().putBoolean("auto_update",on).apply());l.addView(auto);
         a.action(l,"Проверить обновления",()->{d.dismiss();check(true);});
@@ -75,19 +83,67 @@ final class AvroraUpdater {
             Release r=new Release();r.code=next;r.size=size;r.name=name.substring("Avrora-Mobile-".length(),name.length()-4);r.url=url;r.digest=digest.substring(7).toLowerCase(Locale.US);return r;}
         throw new IOException("Missing APK");
     }
-    void offer(Release r){prompt=true;AlertDialog d=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Доступно обновление "+r.name).setMessage("AVRORA · сборка "+r.code+"\nНастройки, вкладки и обои сохранятся.").setPositiveButton("Скачать и установить",(x,y)->download(r)).setNegativeButton("Позже",null).create();d.setOnDismissListener(x->prompt=false);d.show();}
+    String sizeText(long bytes){return bytes>=1048576?String.format(Locale.getDefault(),"%.1f МБ",bytes/1048576.0):String.format(Locale.getDefault(),"%d КБ",Math.max(1,Math.round(bytes/1024.0)));}
+    GradientDrawable surface(int color,int radius,int stroke){GradientDrawable d=a.rounded(color,radius);if(stroke!=0)d.setStroke(a.dp(1),stroke);return d;}
+    TextView centered(String value,int sp,int color){TextView t=a.label(value,sp,color);t.setGravity(Gravity.CENTER);return t;}
+    void gap(LinearLayout l,int n){l.addView(new View(a),new LinearLayout.LayoutParams(1,a.dp(n)));}
+    Button updateButton(String value,boolean primary,Runnable run){Button button=a.button(value,run);button.setTextSize(15);button.setTextColor(primary?0xff081819:a.teal);button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(primary?a.teal:0x301b3036,14,primary?0:0x60455d64),null));return button;}
+    LinearLayout panel(Dialog d,String heading){
+        LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(a.dp(20),a.dp(20),a.dp(20),a.dp(16));
+        l.setBackground(surface(a.bg==Color.BLACK?0xf20b1215:0xf214212b,28,0x8055d6d5));
+        l.addView(centered("A V R O R A  ·  U P D A T E",11,a.teal),new LinearLayout.LayoutParams(-1,-2));gap(l,14);
+        FrameLayout emblem=new FrameLayout(a);emblem.setBackground(surface(0xff123334,36,0x9955d6d5));ImageView icon=new ImageView(a);icon.setImageResource(R.drawable.logo);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);emblem.addView(icon,new FrameLayout.LayoutParams(a.dp(46),a.dp(46),Gravity.CENTER));l.addView(emblem,new LinearLayout.LayoutParams(a.dp(72),a.dp(72)));gap(l,12);
+        TextView title=centered(heading,21,a.fg);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);l.addView(title,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(l,new ScrollView.LayoutParams(-1,-2));d.setContentView(scroll);return l;
+    }
+    void showPanel(Dialog d){updateDialog=d;d.setOnDismissListener(x->{if(updateDialog==d){updateDialog=null;downloadStatus=null;downloadAmount=null;downloadBar=null;}prompt=false;});d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(390),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}}
+    void dismissPanel(){Dialog d=updateDialog;if(d!=null)d.dismiss();}
+    void close(){dismissPanel();}
+    LinearLayout versionBlock(String caption,String version,String build,boolean next){
+        LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setGravity(Gravity.CENTER);block.setPadding(a.dp(6),a.dp(10),a.dp(6),a.dp(10));block.setBackground(surface(next?0xff183c40:a.bg,14,next?0x8055d6d5:a.line));
+        block.addView(centered(caption,11,a.muted));gap(block,4);TextView value=centered(version,19,next?a.teal:a.fg);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(value);gap(block,3);block.addView(centered(build,11,a.muted));return block;
+    }
+    void offer(Release r){
+        if(!visible()||busy||prompt)return;prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Доступно обновление");
+        long oldCode=0;try{oldCode=installedCode();}catch(Exception ignored){}
+        LinearLayout versions=a.row();versions.setBackgroundColor(Color.TRANSPARENT);versions.setGravity(Gravity.CENTER_VERTICAL);
+        versions.addView(versionBlock("Текущая",installedName(),"Сборка "+oldCode,false),new LinearLayout.LayoutParams(0,-2,1));
+        versions.addView(centered("→",22,a.teal),new LinearLayout.LayoutParams(a.dp(32),-2));
+        versions.addView(versionBlock("Новая",r.name,"Сборка "+r.code,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(versions,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
+        l.addView(centered("Размер обновления · "+sizeText(r.size),13,a.muted));gap(l,8);
+        l.addView(centered("Настройки, вкладки и обои сохранятся. Подпись APK будет проверена перед установкой.",13,a.fg));gap(l,16);
+        l.addView(updateButton("Скачать и установить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);
+        l.addView(updateButton("Позже",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
+    }
+    void showDownload(Release r){
+        Dialog d=new Dialog(a);LinearLayout l=panel(d,"Загрузка обновления");
+        l.addView(centered("Версия "+r.name+" · сборка "+r.code,14,a.teal));gap(l,12);
+        downloadStatus=centered("Подключаемся…",15,a.fg);l.addView(downloadStatus,new LinearLayout.LayoutParams(-1,-2));gap(l,12);
+        downloadBar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);downloadBar.setMax(100);downloadBar.setProgress(0);downloadBar.setProgressTintList(ColorStateList.valueOf(a.teal));downloadBar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff293c48));l.addView(downloadBar,new LinearLayout.LayoutParams(-1,a.dp(8)));gap(l,8);
+        downloadAmount=centered("0% · "+sizeText(r.size),12,a.muted);l.addView(downloadAmount);gap(l,16);
+        l.addView(updateButton("Скрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
+    }
+    void progress(long got,long total,boolean verifying){
+        a.runOnUiThread(()->{if(downloadBar==null||downloadStatus==null||downloadAmount==null||!visible())return;
+            int percent=(int)Math.min(100,got*100/Math.max(1,total));downloadBar.setProgress(percent);
+            downloadStatus.setText(verifying?"Проверяем подпись APK…":"Скачиваем обновление…");downloadAmount.setText(percent+"% · "+sizeText(got)+" / "+sizeText(total));});
+    }
     void download(Release r){
-        if(busy)return;busy=true;toast("Скачиваем обновление…");
+        if(busy)return;busy=true;if(visible())showDownload(r);
         new Thread(()->{
             File part=new File(a.getCacheDir(),"avrora-update.part.apk");boolean ok=false;try{
-                HttpURLConnection c=connect(r.url,false);MessageDigest hash=MessageDigest.getInstance("SHA-256");long size=0;
-                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){size+=n;if(size>r.size||size>LIMIT)throw new IOException("APK too large");hash.update(b,0,n);out.write(b,0,n);}out.getFD().sync();}finally{c.disconnect();}
+                HttpURLConnection c=connect(r.url,false);MessageDigest hash=MessageDigest.getInstance("SHA-256");long size=0,last=0;
+                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){size+=n;if(size>r.size||size>LIMIT)throw new IOException("APK too large");hash.update(b,0,n);out.write(b,0,n);long now=SystemClock.elapsedRealtime();if(now-last>=100){last=now;progress(size,r.size,false);}}out.getFD().sync();}finally{c.disconnect();}
                 if(size!=r.size||!hex(hash.digest()).equals(r.digest))throw new IOException("APK checksum mismatch");
-                verify(part,r.code);
+                progress(size,r.size,true);verify(part,r.code);
                 if(!part.renameTo(apk()))throw new IOException("Cannot save APK");ok=true;
             }catch(Exception e){part.delete();}
-            final boolean done=ok;a.runOnUiThread(()->{busy=false;if(!visible())return;if(done)install();else toast("Обновление не прошло загрузку или проверку безопасности.");});
+            final boolean done=ok;a.runOnUiThread(()->{busy=false;dismissPanel();if(!visible())return;if(done)install();else showDownloadError(r);});
         },"avrora-update-download").start();
+    }
+    void showDownloadError(Release r){
+        if(!visible()||prompt)return;prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Не удалось обновиться");l.addView(centered("Загрузка или проверка безопасности не пройдена. Текущая версия не изменена.",14,a.muted));gap(l,16);
+        l.addView(updateButton("Повторить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);l.addView(updateButton("Закрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
     }
     void verify(File file,long expected) throws Exception {
         if(!file.isFile()||file.length()<=0||file.length()>LIMIT)throw new IOException("Missing APK");

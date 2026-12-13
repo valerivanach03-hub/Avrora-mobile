@@ -1,0 +1,16 @@
+<resources>
+<style name="AvroraTheme" parent="android:style/Theme.Material.NoActionBar">
+<item name="android:colorAccent">#55D6D5</item>
+<item name="android:windowBackground">#0E131B</item>
+<item name="android:statusBarColor">#0E131B</item>
+<item name="android:navigationBarColor">#0E131B</item>
+<item name="android:windowLightStatusBar">false</item>
+<item name="android:windowLightNavigationBar">false</item>
+</style>
+<style name="AvroraDialog" parent="android:style/Theme.Material.Dialog.Alert">
+<item name="android:colorAccent">#55D6D5</item>
+<item name="android:colorBackground">#14212B</item>
+<item name="android:textColorPrimary">#FFFFFF</item>
+<item name="android:textColorSecondary">#91A9B5</item>
+</style>
+</resources>

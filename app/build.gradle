@@ -15,3 +15,23 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+ // Unpack bundled photo wallpapers into generated Android assets.
+ def bundledWallpapers = file('src/main/wallpapers/Avrora-wallpapers.zip')
+ def generatedWallpapers = layout.buildDirectory.dir('generated/avroraWallpapers')
+ def unpackAvroraWallpapers = tasks.register('unpackAvroraWallpapers', Sync) {
+     from(zipTree(bundledWallpapers)) {
+         include 'wallpaper_1.jpg', 'wallpaper_2.jpg', 'wallpaper_3.jpg', 'wallpaper_4.jpg', 'wallpaper_5.jpg'
+     }
+     into(generatedWallpapers)
+     doLast {
+         (1..5).each { index ->
+             def image = new File(destinationDir, "wallpaper_${index}.jpg")
+             if (!image.isFile() || image.length() == 0) {
+                 throw new GradleException("Missing bundled wallpaper: ${image.name}")
+             }
+         }
+     }
+ }
+ android.sourceSets.main.assets.srcDir(generatedWallpapers)
+ tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }

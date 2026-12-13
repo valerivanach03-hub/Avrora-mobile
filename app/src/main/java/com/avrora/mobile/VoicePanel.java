@@ -35,7 +35,7 @@ final class VoicePanel {
         ((InputMethodManager)a.getSystemService(MainActivity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(a.address.getWindowToken(),0);
         Dialog d=new Dialog(a);dialog=d;
         LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(a.dp(22),a.dp(20),a.dp(22),a.dp(16));
-        int surface=a.bg==Color.BLACK?0xf20b1215:0xf214212b;
+        int surface=a.amoled()?0xf2060a0c:0xf214212b;
         l.setBackground(shape(surface,28,0x8055d6d5));
         TextView brand=a.label("A V R O R A  ·  V O I C E",11,a.teal);brand.setGravity(Gravity.CENTER);l.addView(brand);
         mic=new MicView();LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(a.dp(132),a.dp(132));mlp.topMargin=a.dp(12);l.addView(mic,mlp);
@@ -45,7 +45,7 @@ final class VoicePanel {
         hint=a.label("Произнесите поисковый запрос",13,a.muted);hint.setGravity(Gravity.CENTER);hint.setPadding(0,0,0,a.dp(12));l.addView(hint,new LinearLayout.LayoutParams(-1,-2));
         TextView privacy=a.label("Речь распознаёт служба Android. Может потребоваться интернет.",11,a.muted);privacy.setGravity(Gravity.CENTER);privacy.setPadding(0,0,0,a.dp(10));l.addView(privacy,new LinearLayout.LayoutParams(-1,-2));
         retry=a.button("Повторить",()->start());retry.setTextSize(15);retry.setVisibility(View.GONE);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,a.dp(44));rlp.bottomMargin=a.dp(6);l.addView(retry,rlp);
-        Button cancel=a.button("Отмена",()->close());cancel.setTextSize(15);cancel.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),shape(0x301b3036,14,0x60455c64),null));l.addView(cancel,new LinearLayout.LayoutParams(-1,a.dp(44)));
+        Button cancel=a.button("Отмена",()->close());cancel.setTextSize(15);cancel.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),shape(a.amoled()?0x30101c20:0x301b3036,14,a.amoled()?0x60303e42:0x60455c64),null));l.addView(cancel,new LinearLayout.LayoutParams(-1,a.dp(44)));
         d.setContentView(l);d.setCanceledOnTouchOutside(true);
         d.setOnDismissListener(x->{if(dialog==d){dialog=null;waitingPermission=false;release();}});
         d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(380),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}
@@ -102,7 +102,7 @@ final class VoicePanel {
             float pulse=live?(float)((Math.sin((SystemClock.uptimeMillis()-begin)/300.0)+1)*.5):0;
             paint.setStyle(Paint.Style.FILL);paint.setColor(0x1855d6d5);c.drawCircle(0,0,51+6*pulse+4*level,paint);
             paint.setColor(0x3055d6d5);c.drawCircle(0,0,43+4*pulse+4*level,paint);
-            paint.setColor(0xff123334);c.drawCircle(0,0,36,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(0x9955d6d5);c.drawCircle(0,0,36,paint);
+            paint.setColor(a.amoled()?0xff0c2325:0xff123334);c.drawCircle(0,0,36,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(0x9955d6d5);c.drawCircle(0,0,36,paint);
             paint.setColor(a.teal);paint.setStrokeWidth(2.6f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
             Path p=new Path();p.addRoundRect(-6,-19,6,5,6,6,Path.Direction.CW);p.moveTo(-12,-1);p.cubicTo(-12,14,12,14,12,-1);p.moveTo(0,10);p.lineTo(0,19);p.moveTo(-7,19);p.lineTo(7,19);c.drawPath(p,paint);c.restore();
             if(live)postInvalidateDelayed(40);

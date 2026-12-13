@@ -87,12 +87,12 @@ final class AvroraUpdater {
     GradientDrawable surface(int color,int radius,int stroke){GradientDrawable d=a.rounded(color,radius);if(stroke!=0)d.setStroke(a.dp(1),stroke);return d;}
     TextView centered(String value,int sp,int color){TextView t=a.label(value,sp,color);t.setGravity(Gravity.CENTER);return t;}
     void gap(LinearLayout l,int n){l.addView(new View(a),new LinearLayout.LayoutParams(1,a.dp(n)));}
-    Button updateButton(String value,boolean primary,Runnable run){Button button=a.button(value,run);button.setTextSize(15);button.setTextColor(primary?0xff081819:a.teal);button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(primary?a.teal:0x301b3036,14,primary?0:0x60455d64),null));return button;}
+    Button updateButton(String value,boolean primary,Runnable run){Button button=a.button(value,run);button.setTextSize(15);button.setTextColor(primary?0xff081819:a.teal);button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(primary?a.teal:(a.amoled()?0x30101c20:0x301b3036),14,primary?0:(a.amoled()?0x60303e42:0x60455d64)),null));return button;}
     LinearLayout panel(Dialog d,String heading){
         LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(a.dp(20),a.dp(20),a.dp(20),a.dp(16));
-        l.setBackground(surface(a.bg==Color.BLACK?0xf20b1215:0xf214212b,28,0x8055d6d5));
+        l.setBackground(surface(a.amoled()?0xf2060a0c:0xf214212b,28,0x8055d6d5));
         l.addView(centered("A V R O R A  ·  U P D A T E",11,a.teal),new LinearLayout.LayoutParams(-1,-2));gap(l,14);
-        FrameLayout emblem=new FrameLayout(a);emblem.setBackground(surface(0xff123334,36,0x9955d6d5));ImageView icon=new ImageView(a);icon.setImageResource(R.drawable.logo);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);emblem.addView(icon,new FrameLayout.LayoutParams(a.dp(46),a.dp(46),Gravity.CENTER));l.addView(emblem,new LinearLayout.LayoutParams(a.dp(72),a.dp(72)));gap(l,12);
+        FrameLayout emblem=new FrameLayout(a);emblem.setBackground(surface(a.amoled()?0xff0c2325:0xff123334,36,0x9955d6d5));ImageView icon=new ImageView(a);icon.setImageResource(R.drawable.logo);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);emblem.addView(icon,new FrameLayout.LayoutParams(a.dp(46),a.dp(46),Gravity.CENTER));l.addView(emblem,new LinearLayout.LayoutParams(a.dp(72),a.dp(72)));gap(l,12);
         TextView title=centered(heading,21,a.fg);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);l.addView(title,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(l,new ScrollView.LayoutParams(-1,-2));d.setContentView(scroll);return l;
     }
@@ -100,7 +100,7 @@ final class AvroraUpdater {
     void dismissPanel(){Dialog d=updateDialog;if(d!=null)d.dismiss();}
     void close(){dismissPanel();}
     LinearLayout versionBlock(String caption,String version,String build,boolean next){
-        LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setGravity(Gravity.CENTER);block.setPadding(a.dp(6),a.dp(10),a.dp(6),a.dp(10));block.setBackground(surface(next?0xff183c40:a.bg,14,next?0x8055d6d5:a.line));
+        LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setGravity(Gravity.CENTER);block.setPadding(a.dp(6),a.dp(10),a.dp(6),a.dp(10));block.setBackground(surface(next?(a.amoled()?0xff10282a:0xff183c40):a.bg,14,next?0x8055d6d5:a.line));
         block.addView(centered(caption,11,a.muted));gap(block,4);TextView value=centered(version,19,next?a.teal:a.fg);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(value);gap(block,3);block.addView(centered(build,11,a.muted));return block;
     }
     void offer(Release r){
@@ -119,7 +119,7 @@ final class AvroraUpdater {
         Dialog d=new Dialog(a);LinearLayout l=panel(d,"Загрузка обновления");
         l.addView(centered("Версия "+r.name+" · сборка "+r.code,14,a.teal));gap(l,12);
         downloadStatus=centered("Подключаемся…",15,a.fg);l.addView(downloadStatus,new LinearLayout.LayoutParams(-1,-2));gap(l,12);
-        downloadBar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);downloadBar.setMax(100);downloadBar.setProgress(0);downloadBar.setProgressTintList(ColorStateList.valueOf(a.teal));downloadBar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff293c48));l.addView(downloadBar,new LinearLayout.LayoutParams(-1,a.dp(8)));gap(l,8);
+        downloadBar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);downloadBar.setMax(100);downloadBar.setProgress(0);downloadBar.setProgressTintList(ColorStateList.valueOf(a.teal));downloadBar.setProgressBackgroundTintList(ColorStateList.valueOf(a.line));l.addView(downloadBar,new LinearLayout.LayoutParams(-1,a.dp(8)));gap(l,8);
         downloadAmount=centered("0% · "+sizeText(r.size),12,a.muted);l.addView(downloadAmount);gap(l,16);
         l.addView(updateButton("Скрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
     }

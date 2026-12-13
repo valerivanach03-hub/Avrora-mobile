@@ -13,4 +13,11 @@
 <item name="android:textColorPrimary">#FFFFFF</item>
 <item name="android:textColorSecondary">#91A9B5</item>
 </style>
+<style name="AvroraDialogAmoled" parent="AvroraDialog">
+<item name="android:colorBackground">#080D0F</item>
+<item name="android:windowBackground">@drawable/amoled_dialog_surface</item>
+<item name="android:colorAccent">#55D6D5</item>
+<item name="android:textColorPrimary">#FFFFFF</item>
+<item name="android:textColorSecondary">#A0B5BF</item>
+</style>
 </resources>

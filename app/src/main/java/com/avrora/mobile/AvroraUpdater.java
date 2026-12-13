@@ -35,7 +35,7 @@ final class AvroraUpdater {
     static long code(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
     void settings(){
-        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Обновление AVRORA");
+        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Обновление AVRORA",a::settings);
         long currentCode=0;try{currentCode=installedCode();}catch(Exception ignored){}l.addView(versionBlock("Установлена версия",installedName(),"Сборка "+currentCode,false),new LinearLayout.LayoutParams(-1,-2));gap(l,10);
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->a.prefs.edit().putBoolean("auto_update",on).apply());l.addView(auto);

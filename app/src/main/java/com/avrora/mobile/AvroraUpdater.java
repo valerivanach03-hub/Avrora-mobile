@@ -40,7 +40,6 @@ final class AvroraUpdater {
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->a.prefs.edit().putBoolean("auto_update",on).apply());l.addView(auto);
         a.action(l,"Проверить обновления",()->{d.dismiss();check(true);});
-        if(apk().isFile())a.action(l,"Установить скачанное обновление",()->{d.dismiss();install();});
         a.action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
     }
     void autoCheck(){if(!a.prefs.getBoolean("auto_update",true))return;long last=a.prefs.getLong("update_checked",0),now=System.currentTimeMillis();if(now>=last&&now-last<INTERVAL)return;check(false);}

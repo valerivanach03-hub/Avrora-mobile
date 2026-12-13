@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: avrora-release-main
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -44,3 +48,21 @@ jobs:
           name: Avrora-Mobile-APK
           path: Avrora-Mobile-*.apk
           if-no-files-found: error
+
+      - name: Publish signed update to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is on main; skipping release publication."
+            exit 0
+          fi
+          TAG="build-$GITHUB_RUN_NUMBER"
+          APK="$(find . -maxdepth 1 -name 'Avrora-Mobile-*.apk' -print -quit)"
+          test -f "$APK"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already published; preserving existing signed asset."
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Signed Avrora Mobile update. Internal version code: $((1000 + GITHUB_RUN_NUMBER))."
+          fi

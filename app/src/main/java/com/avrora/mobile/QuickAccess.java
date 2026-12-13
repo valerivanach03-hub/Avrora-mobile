@@ -112,14 +112,25 @@ final class QuickAccess {
     void heading(LinearLayout l,String text){TextView v=a.label(text,13,a.muted);v.setPadding(a.dp(4),a.dp(15),0,a.dp(7));l.addView(v);}
     void show(boolean catalog){
         Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Быстрый доступ");ArrayList<String> links=saved();
-        TextView hint=a.label("Сохранено "+links.size()+" из "+MAX+" · домашняя страница",13,a.muted);hint.setPadding(0,0,0,a.dp(10));l.addView(hint);
+        TextView hint=a.label("Сохранено "+links.size()+" из "+MAX+" · домашняя страница",13,a.muted);hint.setTag("quick_count");hint.setPadding(0,0,0,a.dp(6));l.addView(hint);
         LinearLayout nav=a.row();nav.setBackgroundColor(Color.TRANSPARENT);Button mine=small("Мои сайты","Мои сайты",()->{if(catalog){d.dismiss();show(false);}}),all=small("Каталог","Каталог сайтов",()->{if(!catalog){d.dismiss();show(true);}});
         mine.setBackground(border(catalog?a.bg:0xff183c40,12,catalog?a.line:a.teal));all.setBackground(border(catalog?0xff183c40:a.bg,12,catalog?a.teal:a.line));
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,a.dp(44),1);left.rightMargin=a.dp(6);nav.addView(mine,left);nav.addView(all,new LinearLayout.LayoutParams(0,a.dp(44),1));l.addView(nav);
         if(catalog){
-            heading(l,"Выберите популярный сервис");String group="";
-            for(Preset p:CATALOG){if(!p.group.equals(group)){group=p.group;heading(l,group);}boolean added=hasPreset(links,p);item(l,p.url,p.name,added?"✓":"+",
-                added?"Уже добавлено":"Добавить "+p.name,()->{if(added)message("Сервис уже добавлен.");else add(p.url,"",d,true);},()->{if(added)message("Сервис уже добавлен.");else add(p.url,"",d,true);},false,added);}
+            compactHeading(l,"Нажмите на сервис, чтобы добавить");String group="";
+            LinearLayout strip=null;int column=0;
+            for(Preset p:CATALOG){
+                if(!p.group.equals(group)){
+                    if(strip!=null)finishCatalogRow(strip,column);
+                    group=p.group;compactHeading(l,group);strip=null;column=0;
+                }
+                if(strip==null||column==4){
+                    strip=a.row();strip.setBackgroundColor(Color.TRANSPARENT);l.addView(strip,new LinearLayout.LayoutParams(-1,-2));column=0;
+                }
+                View tile=catalogTile(p,hasPreset(links,p),d);
+                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(a.dp(2),a.dp(2),a.dp(2),a.dp(2));strip.addView(tile,cell);column++;
+            }
+            if(strip!=null)finishCatalogRow(strip,column);
             a.action(l,"+ Добавить другой сайт",()->custom(d,true));
         }else{
             heading(l,"Ваши ярлыки · нажмите для открытия");
@@ -128,6 +139,20 @@ final class QuickAccess {
             a.action(l,"+ Добавить из каталога",()->{d.dismiss();show(true);});a.action(l,"+ Добавить свой сайт",()->custom(d,false));
         }
         a.action(l,"Готово",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
+    }
+    void compactHeading(LinearLayout l,String text){TextView v=a.label(text,12,a.muted);v.setPadding(a.dp(3),a.dp(7),0,a.dp(3));l.addView(v);}
+    void finishCatalogRow(LinearLayout row,int count){for(int i=count;i<4;i++){View spacer=new View(a);spacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,1,1);lp.setMargins(a.dp(2),0,a.dp(2),0);row.addView(spacer,lp);}}
+    View catalogTile(Preset p,boolean added,Dialog parent){
+        LinearLayout tile=new LinearLayout(a);tile.setOrientation(1);tile.setGravity(Gravity.CENTER_HORIZONTAL);tile.setPadding(a.dp(3),a.dp(5),a.dp(3),a.dp(4));
+        GradientDrawable surface=border(a.bg,12,added?0x8055d6d5:a.line);tile.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),surface,null));
+        FrameLayout artwork=new FrameLayout(a);
+        ImageView image=new ImageView(a);image.setImageBitmap(icon(p.url));image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);FrameLayout.LayoutParams iconLp=new FrameLayout.LayoutParams(a.dp(40),a.dp(40),Gravity.CENTER);artwork.addView(image,iconLp);
+        TextView state=a.label(added?"✓":"+",12,added?a.teal:a.fg);state.setGravity(Gravity.CENTER);state.setIncludeFontPadding(false);state.setBackground(border(added?0xff183c40:a.panel,9,added?a.teal:a.line));state.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);FrameLayout.LayoutParams markLp=new FrameLayout.LayoutParams(a.dp(17),a.dp(17),Gravity.TOP|Gravity.RIGHT);artwork.addView(state,markLp);
+        tile.addView(artwork,new LinearLayout.LayoutParams(a.dp(50),a.dp(46)));
+        TextView title=a.label(p.name,11,a.fg);title.setGravity(Gravity.CENTER);title.setLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setIncludeFontPadding(false);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        tile.setContentDescription(p.name+(added?", уже добавлено":", добавить"));tile.setFocusable(true);
+        tile.setOnClickListener(v->{if(added){message("Сервис уже добавлен.");return;}ArrayList<String> links=saved();if(hasPreset(links,p)){message("Сервис уже добавлен.");return;}if(links.size()>=MAX){message("Можно сохранить до "+MAX+" сайтов.");return;}links.add(p.url);persist(links);state.setText("✓");state.setTextColor(a.teal);state.setBackground(border(0xff183c40,9,a.teal));tile.setContentDescription(p.name+", уже добавлено");tile.setOnClickListener(x->message("Сервис уже добавлен."));View root=parent.findViewById(android.R.id.content);if(root!=null){TextView hint=root.findViewWithTag("quick_count");if(hint!=null)hint.setText("Сохранено "+links.size()+" из "+MAX+" · домашняя страница");}message(p.name+" добавлен");});
+        return tile;
     }
     void item(LinearLayout l,String url,String name,String mark,String desc,Runnable action,Runnable open,boolean remove,boolean added){
         LinearLayout row=a.row();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(a.dp(10),a.dp(8),a.dp(8),a.dp(8));row.setBackground(border(a.bg,16,a.line));

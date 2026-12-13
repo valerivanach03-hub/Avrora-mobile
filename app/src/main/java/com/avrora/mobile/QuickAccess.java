@@ -111,11 +111,12 @@ final class QuickAccess {
     GradientDrawable border(int color,int radius,int stroke){GradientDrawable b=a.rounded(color,radius);b.setStroke(a.dp(1),stroke);return b;}
     void heading(LinearLayout l,String text){TextView v=a.label(text,13,a.muted);v.setPadding(a.dp(4),a.dp(15),0,a.dp(7));l.addView(v);}
     void show(boolean catalog){
-        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Быстрый доступ");ArrayList<String> links=saved();
+        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,catalog?"Каталог сервисов":"Быстрый доступ");ArrayList<String> links=saved();
         TextView hint=a.label("Сохранено "+links.size()+" из "+MAX+" · домашняя страница",13,a.muted);hint.setTag("quick_count");hint.setPadding(0,0,0,a.dp(6));l.addView(hint);
-        LinearLayout nav=a.row();nav.setBackgroundColor(Color.TRANSPARENT);Button mine=small("Мои сайты","Мои сайты",()->{if(catalog){d.dismiss();show(false);}}),all=small("Каталог","Каталог сайтов",()->{if(!catalog){d.dismiss();show(true);}});
-        mine.setBackground(border(catalog?a.bg:0xff183c40,12,catalog?a.line:a.teal));all.setBackground(border(catalog?0xff183c40:a.bg,12,catalog?a.teal:a.line));
-        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,a.dp(44),1);left.rightMargin=a.dp(6);nav.addView(mine,left);nav.addView(all,new LinearLayout.LayoutParams(0,a.dp(44),1));l.addView(nav);
+        if(catalog){
+            a.action(l,"‹  Мои сайты",()->{d.dismiss();show(false);});
+            d.setOnCancelListener(x->show(false));
+        }
         if(catalog){
             compactHeading(l,"Нажмите на сервис, чтобы добавить");String group="";
             LinearLayout strip=null;int column=0;
@@ -133,12 +134,12 @@ final class QuickAccess {
             if(strip!=null)finishCatalogRow(strip,column);
             a.action(l,"+ Добавить другой сайт",()->custom(d,true));
         }else{
-            heading(l,"Ваши ярлыки · нажмите для открытия");
+            heading(l,"Мои сайты · на домашней странице");
             if(links.isEmpty()){TextView empty=a.label("Здесь появятся любимые сайты.",15,a.muted);empty.setPadding(0,a.dp(15),0,a.dp(15));l.addView(empty);}
             for(String url:links)item(l,url,name(url),"−","Удалить "+name(url),()->confirm(d,url),()->{d.dismiss();a.go(url);},true,false);
-            a.action(l,"+ Добавить из каталога",()->{d.dismiss();show(true);});a.action(l,"+ Добавить свой сайт",()->custom(d,false));
+            a.action(l,"+ Добавить из каталога  ›",()->{d.dismiss();show(true);});a.action(l,"+ Добавить свой сайт",()->custom(d,false));
         }
-        a.action(l,"Готово",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
+        a.action(l,catalog?"Готово · Мои сайты":"Готово",()->{d.dismiss();if(catalog)show(false);});d.show();d.getWindow().setLayout(-1,-2);
     }
     void compactHeading(LinearLayout l,String text){TextView v=a.label(text,12,a.muted);v.setPadding(a.dp(3),a.dp(7),0,a.dp(3));l.addView(v);}
     void finishCatalogRow(LinearLayout row,int count){for(int i=count;i<4;i++){View spacer=new View(a);spacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,1,1);lp.setMargins(a.dp(2),0,a.dp(2),0);row.addView(spacer,lp);}}
@@ -151,7 +152,7 @@ final class QuickAccess {
         tile.addView(artwork,new LinearLayout.LayoutParams(a.dp(50),a.dp(46)));
         TextView title=a.label(p.name,11,a.fg);title.setGravity(Gravity.CENTER);title.setLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setIncludeFontPadding(false);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
         tile.setContentDescription(p.name+(added?", уже добавлено":", добавить"));tile.setFocusable(true);
-        tile.setOnClickListener(v->{if(added){message("Сервис уже добавлен.");return;}ArrayList<String> links=saved();if(hasPreset(links,p)){message("Сервис уже добавлен.");return;}if(links.size()>=MAX){message("Можно сохранить до "+MAX+" сайтов.");return;}links.add(p.url);persist(links);state.setText("✓");state.setTextColor(a.teal);state.setBackground(border(0xff183c40,9,a.teal));tile.setContentDescription(p.name+", уже добавлено");tile.setOnClickListener(x->message("Сервис уже добавлен."));View root=parent.findViewById(android.R.id.content);if(root!=null){TextView hint=root.findViewWithTag("quick_count");if(hint!=null)hint.setText("Сохранено "+links.size()+" из "+MAX+" · домашняя страница");}message(p.name+" добавлен");});
+        tile.setOnClickListener(v->{if(added){message("Сервис уже добавлен.");return;}ArrayList<String> links=saved();if(hasPreset(links,p)){message("Сервис уже добавлен.");return;}if(links.size()>=MAX){message("Можно сохранить до "+MAX+" сайтов.");return;}links.add(p.url);persist(links);tile.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),border(a.bg,12,0x8055d6d5),null));state.setText("✓");state.setTextColor(a.teal);state.setBackground(border(0xff183c40,9,a.teal));tile.setContentDescription(p.name+", уже добавлено");tile.setOnClickListener(x->message("Сервис уже добавлен."));View root=parent.findViewById(android.R.id.content);if(root!=null){TextView hint=root.findViewWithTag("quick_count");if(hint!=null)hint.setText("Сохранено "+links.size()+" из "+MAX+" · домашняя страница");}message(p.name+" добавлен");});
         return tile;
     }
     void item(LinearLayout l,String url,String name,String mark,String desc,Runnable action,Runnable open,boolean remove,boolean added){

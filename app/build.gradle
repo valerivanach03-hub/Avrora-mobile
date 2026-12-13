@@ -1,4 +1,5 @@
 plugins { id 'com.android.application' }
+def ciVersionCode = Integer.parseInt(System.getenv('AVRORA_VERSION_CODE') ?: '7')
 android {
     namespace 'com.avrora.mobile'
     compileSdk 35
@@ -6,7 +7,7 @@ android {
         applicationId 'com.avrora.mobile'
         minSdk 23
         targetSdk 35
-        versionCode (System.getenv('AVRORA_VERSION_CODE') ?: '7').toInteger()
+        versionCode = ciVersionCode
         versionName '1.0.6'
     }
     compileOptions {

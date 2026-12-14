@@ -12,4 +12,17 @@ assert.equal(filter.adText("Скачать Яндекс Браузер",false,fa
 assert.equal(filter.covers({left:0,top:0,right:400,bottom:750},400,800),true);
 assert.equal(filter.covers({left:0,top:700,right:400,bottom:800},400,800),false);
 assert.equal(filter.covers({left:450,top:0,right:850,bottom:800},400,800),false);
+assert.equal(filter.explicitLabel("Реклама 12+"),true);
+assert.equal(filter.explicitLabel("РЕКЛАМА 18+"),true);
+assert.equal(filter.explicitLabel("Реклама автомобилей"),false);
+assert.equal(filter.adText("dental-24.ru РЕКЛАМА\nПодробнее ↗",true,false),true);
+assert.equal(filter.adText("Реклама 12+\nПодарок с запасом\nУзнать больше",true,false),true);
+assert.equal(filter.adText("РЕКЛАМА 18+ LOTTEDRINKS.PROMO\nЗа призами",true,false),true);
+assert.equal(filter.adText("Оформить заказ\nПодробнее",true,false),false);
+assert.equal(filter.adText("Реклама 12+\nУзнать больше",false,false),false);
+assert.equal(filter.bottomBanner({left:0,top:650,right:400,bottom:800},400,800),true);
+assert.equal(filter.bottomBanner({left:0,top:520,right:400,bottom:800},400,800),true);
+assert.equal(filter.bottomBanner({left:0,top:0,right:400,bottom:100},400,800),false);
+assert.equal(filter.bottomBanner({left:0,top:760,right:400,bottom:800},400,800),false);
+assert.equal(filter.bottomBanner({left:0,top:300,right:400,bottom:500},400,800),false);
 console.log("Shield overlay classifier smoke tests passed");

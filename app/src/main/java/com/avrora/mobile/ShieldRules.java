@@ -31,6 +31,7 @@ final class ShieldRules {
         return false;
     }
     static boolean matches(String h,String domain){return h.equals(domain)||h.endsWith("."+domain);}
+    static boolean mailArticleHost(String h){return matches(h,"auto.mail.ru")||matches(h,"lady.mail.ru")||matches(h,"news.mail.ru")||matches(h,"sport.mail.ru")||matches(h,"hi-tech.mail.ru")||matches(h,"finance.mail.ru")||matches(h,"health.mail.ru")||matches(h,"horo.mail.ru")||matches(h,"deti.mail.ru");}
     static boolean blockedRequest(String hostname,String path){
         if(blocked(hostname))return true;
         String h=host(hostname),p=path==null?"":path.toLowerCase(Locale.ROOT);

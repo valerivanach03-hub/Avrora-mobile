@@ -36,6 +36,11 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blockedRequest("ads.vk.com","/"),true,"VK ads");
         expect(ShieldRules.blockedRequest("vk.com","/feed"),false,"VK normal content");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/ads/file.js"),true,"ad CDN path");
+        expect(ShieldRules.mailArticleHost("auto.mail.ru"),true,"Auto Mail targeted ads");
+        expect(ShieldRules.mailArticleHost("lady.mail.ru"),true,"Lady Mail targeted ads");
+        expect(ShieldRules.mailArticleHost("auto.mail.ru.example.org"),false,"target boundary");
+        expect(ShieldRules.mailArticleHost("e.mail.ru"),false,"webmail excluded");
+        expect(ShieldRules.blockedRequest("auto.mail.ru","/article/123"),false,"article allowed");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

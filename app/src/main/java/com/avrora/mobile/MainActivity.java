@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
      scheduleSessionSave();
  }
  void newTab(){if(pages.size()>=MAX_TABS){Toast.makeText(this,"Открыто 40 вкладок. Закройте ненужные.",Toast.LENGTH_SHORT).show();return;}Tab t=new Tab();pages.add(t);select(t);}
- WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
+ WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  w.setWebViewClient(new WebViewClient(){
  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame())t.homeRequested=false;return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
      String host=shieldHost(url);
      boolean overlay=shield&&!shieldExceptions.contains(host)&&shieldCosmetic&&ShieldRules.filterPage(url);
      boolean targeted=ShieldRules.matches(host,"zaycev.net")||ShieldRules.mailArticleHost(host);
-     boolean background=eco&&(stopped||t!=current);
+     boolean background=stopped||t!=current;
      int policy=(overlay?2:0)|(targeted?1:0);
      int slot=policy|(background?4:0);
      long generation=t.navigationGeneration;
@@ -274,7 +274,7 @@ public class MainActivity extends Activity {
  void finishHomeTransition(Tab t,WebView v){if(t.web!=v||t.homeRequested||!t.showingHome||!secureUrl(t.url))return;t.showingHome=false;setPageBackground(t,bg);if(v==active){updateBackdrop(false);setAddressText(t.url,false);}}
  void release(Tab t){WebView w=t.web;if(w==null)return;if(!destroying&&pages.contains(t)){ArrayList<String> history=backSnapshot(t);t.archivedBack.clear();t.archivedBack.addAll(history);}t.resetNativeBack=false;if(w==fileOwner)cancelWebFile();if(t==photoTab)clearSearchPhoto();t.web=null;t.navigationTiming.reset();t.sessionHistoryValid=false;t.loadStarted=-1L;t.showingHome=false;t.navigationGeneration++;android.view.ViewParent parent=w.getParent();if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(w);w.animate().cancel();w.setDownloadListener(null);w.stopLoading();w.setWebChromeClient(null);w.destroy();}
  private void settleTabAnimation(WebView web){if(web==null)return;web.animate().cancel();if(web.getAlpha()!=1f)web.setAlpha(1f);}
- void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost)applyShieldCosmetics(t,active,true);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
+ void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost)applyShieldCosmetics(t,active,true);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
  private long selectionCounter;
  private int ramTier=2,heapClassMb,ecoReleased,memoryPressureLevel,memoryPressureEvents;
  private long totalRamBytes;
@@ -313,14 +313,27 @@ public class MainActivity extends Activity {
      if(changed)scheduleSessionSave();
  };
  private boolean canTrimHome(Tab t){return t!=current&&t.web!=null&&t.homeRequested&&t.url.isEmpty()&&t.securityError.isEmpty()&&t.web!=fileOwner&&t!=photoTab;}
- private void scheduleIdleHomeTrim(){if(root==null)return;root.removeCallbacks(idleHomeTrim);if(eco&&!stopped&&!destroying)root.postDelayed(idleHomeTrim,effectiveRamTier()==0?800L:1200L);}
- private void setTabPaused(Tab t,boolean paused){
-     WebView web=t.web;if(web==null||t.webPaused==paused)return;
-     // Keep the cosmetic scheduler asleep even when a detached WebView
-     // reports itself visible. Network filtering is independent of this.
-     if(!paused){t.sessionHistoryValid=false;web.onResume();}
-     if(secureUrl(t.url))web.evaluateJavascript("(function(){var s=window.__avroraOverlayFilter;if(s&&s.setBackground)s.setBackground("+paused+");})();",null);
-     if(paused)web.onPause();
+ private void scheduleIdleHomeTrim(){
+     if(root==null)return;root.removeCallbacks(idleHomeTrim);
+     if(!eco||stopped||destroying)return;
+     refreshMemoryProfile();
+     int tier=effectiveRamTier(),eligible=0;
+     for(Tab t:pages)if(canTrimHome(t))eligible++;
+     // Do not wake the UI thread when there is no reclaimable home page.
+     if(DevicePerformancePolicy.shouldTrimHomes(eligible,tier))
+         root.postDelayed(idleHomeTrim,tier==0?800L:1200L);
+ }
+ private void setTabPaused(Tab t,boolean paused,boolean background){
+     WebView web=t.web;if(web==null)return;
+     boolean pauseChanged=t.webPaused!=paused;
+     if(pauseChanged&&!paused){t.sessionHistoryValid=false;web.onResume();}
+     // Suspend cosmetic DOM work in invisible tabs independently of Eco.
+     // Eco still controls the actual WebView pause and global timers.
+     if(t.cosmeticBackground!=background){
+         t.cosmeticBackground=background;
+         if(secureUrl(t.url))web.evaluateJavascript("(function(){var s=window.__avroraOverlayFilter;if(s&&s.setBackground)s.setBackground("+background+");})();",null);
+     }
+     if(pauseChanged&&paused)web.onPause();
      t.webPaused=paused;
  }
  private void syncWebTimers(boolean pause){
@@ -331,7 +344,7 @@ public class MainActivity extends Activity {
      if(pause)web.pauseTimers();else web.resumeTimers();
      webTimersPaused=pause;
  }
- void applyEco(){refreshMemoryProfile();applyPreviewBudget();boolean pause=eco&&stopped;if(!pause)syncWebTimers(false);for(Tab t:pages)setTabPaused(t,eco&&(stopped||t!=current));if(pause)syncWebTimers(true);scheduleIdleHomeTrim();}
+ void applyEco(){refreshMemoryProfile();applyPreviewBudget();boolean pause=eco&&stopped;if(!pause)syncWebTimers(false);for(Tab t:pages){boolean background=stopped||t!=current;setTabPaused(t,eco&&background,background);}if(pause)syncWebTimers(true);scheduleIdleHomeTrim();}
  private AvroraUpdater updater;
  private final Runnable startupUpdateCheck=()->{if(!stopped&&!destroying&&updater!=null)updater.autoCheck();};
  // Keep transient system overlays independent of the browser layout.

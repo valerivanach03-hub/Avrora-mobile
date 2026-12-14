@@ -24,9 +24,23 @@ final class DynamicChrome {
         handle.setTextSize(18);handle.setContentDescription("Показать панели браузера");
         handle.setMinimumHeight(0);handle.setMinHeight(0);handle.setMinimumWidth(0);handle.setMinWidth(0);
         handle.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable handleBg=a.rounded(a.amoled()?0xb3040607:0xb314212b,20);handleBg.setStroke(a.dp(1),a.amoled()?0x4055d6d5:0x5055d6d5);handle.setBackground(handleBg);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(a.dp(76),a.dp(32));
-        lp.gravity=Gravity.CENTER_HORIZONTAL;lp.topMargin=a.dp(2);lp.bottomMargin=a.dp(3);
-        handle.setVisibility(View.GONE);a.root.addView(handle,lp);
+        // The reveal control is a floating child of the page, not a row
+        // in the root layout: it must never reserve a full-width strip.
+        handle.setElevation(a.dp(6));
+        handle.setVisibility(View.GONE);
+    }
+    private void showHandle(){
+        if(handle.getParent()!=a.frame){
+            if(handle.getParent() instanceof ViewGroup)((ViewGroup)handle.getParent()).removeView(handle);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(a.dp(76),a.dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin=a.dp(6);
+            a.frame.addView(handle,lp);
+        }
+        handle.bringToFront();handle.setVisibility(View.VISIBLE);
+    }
+    private void hideHandle(){
+        handle.setVisibility(View.GONE);
+        if(handle.getParent() instanceof ViewGroup)((ViewGroup)handle.getParent()).removeView(handle);
     }
     private boolean eligible(WebView v){
         return !closed&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
@@ -78,13 +92,13 @@ final class DynamicChrome {
             if(closed||id!=token||!hidden)return;
             top.setVisibility(View.GONE);bottom.setVisibility(View.GONE);
             top.setAlpha(1f);top.setTranslationY(0);bottom.setAlpha(1f);bottom.setTranslationY(0);
-            handle.setVisibility(View.VISIBLE);transitioning=false;
+            showHandle();transitioning=false;
         }).start();
     }
     private void showAnimated(){
         if(!hidden||transitioning){showImmediately();return;}
         hidden=false;transitioning=true;final int id=++token;
-        handle.setVisibility(View.GONE);top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
+        hideHandle();top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
         top.setAlpha(0f);bottom.setAlpha(0f);
         top.setTranslationY(-a.dp(54));bottom.setTranslationY(a.dp(53));
         top.animate().alpha(1f).translationY(0).setDuration(160).start();
@@ -94,7 +108,7 @@ final class DynamicChrome {
         if(closed)return;
         resetGesture();++token;hidden=false;transitioning=false;
         resetView(top);resetView(bottom);
-        top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);handle.setVisibility(View.GONE);
+        top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);hideHandle();
     }
     void close(){showImmediately();closed=true;}
 }

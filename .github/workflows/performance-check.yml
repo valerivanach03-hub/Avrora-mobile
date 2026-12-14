@@ -1,0 +1,34 @@
+name: Performance development checks
+
+on:
+  push:
+    branches: [performance-next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avrora-performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Shield, network policy and performance helpers
+        run: |
+          mkdir -p "$RUNNER_TEMP/avrora-performance-test"
+          javac -d "$RUNNER_TEMP/avrora-performance-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java tests/ShieldSmokeTest.java
+          java -cp "$RUNNER_TEMP/avrora-performance-test" com.avrora.mobile.ShieldSmokeTest
+      - name: Test cosmetic filtering
+        run: node tests/shield-overlay.test.js
+      - name: Test multimedia blob retention
+        run: node tests/blob-capture.test.js
+      - name: Test frame report parser
+        run: python3 tests/android-frame-report.py --self-test

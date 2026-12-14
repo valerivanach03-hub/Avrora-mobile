@@ -44,6 +44,8 @@ jobs:
         run: node tests/shield-overlay.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
+      - name: Test frame report parser
+        run: python3 tests/android-frame-report.py --self-test
       - name: Build release APK
         run: |
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))

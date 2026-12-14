@@ -64,6 +64,13 @@ sleep 2
 adb shell am force-stop "$PACKAGE"
 adb install -r "$APK"
 start_app upgrade
+# Verify that the installed package actually reports the candidate version.
+EXPECTED_NAME="$(basename "$APK" .apk | sed 's/^Avrora-Mobile-//')"
+EXPECTED_CODE=$((1000 + GITHUB_RUN_NUMBER))
+adb shell dumpsys package "$PACKAGE" > build-smoke/installed-package.txt
+grep -Fq "versionName=$EXPECTED_NAME" build-smoke/installed-package.txt
+grep -Eq "versionCode=$EXPECTED_CODE([[:space:]]|$)" build-smoke/installed-package.txt
+echo "Installed update verified: $EXPECTED_NAME ($EXPECTED_CODE)"
 benchmark_ui current
 python3 tests/android-tabs-smoke.py verify
 check_alive

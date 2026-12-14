@@ -1,7 +1,7 @@
 package com.avrora.mobile;
 import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.net.Uri; import android.view.*; import android.view.inputmethod.*; import android.webkit.*; import android.widget.*; import java.util.*; import java.io.*;
 public class MainActivity extends Activity {
- int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); final java.util.concurrent.atomic.AtomicLong shieldBlocked=new java.util.concurrent.atomic.AtomicLong(),popupBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
+ int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
  private static final class PageFilter {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
@@ -145,14 +145,16 @@ public class MainActivity extends Activity {
  w.setWebViewClient(new WebViewClient(){
  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame())t.homeRequested=false;return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-     if(r.isForMainFrame()||!shouldFilterRequests(t))return null;
+     if(r.isForMainFrame())return null;
+     if(!shouldFilterRequests(t)){networkDiagnostics.bypassed();return null;}
      Uri uri=r.getUrl();
      ShieldRules.ResourcePolicy policy=ShieldRules.resourcePolicy(uri.getHost());
-     if(policy==ShieldRules.ResourcePolicy.ALLOW)return null;
+     if(policy==ShieldRules.ResourcePolicy.ALLOW){networkDiagnostics.allowed();return null;}
      if(policy==ShieldRules.ResourcePolicy.BLOCK||ShieldRules.blockedResource(policy,uri.getPath())){
-         shieldBlocked.incrementAndGet();
+         networkDiagnostics.blocked();
          return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
      }
+     networkDiagnostics.allowed();
      return null;
  }
  @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,android.net.http.SslError error){handler.cancel();unsafeBlocked.incrementAndGet();if(t.web==v&&!destroying){String failed=error.getUrl();if(sameSecurityUrl(failed,t.url))blockPage(t,v,failed,"Не удалось установить безопасное соединение",sslReason(error.getPrimaryError()));}}
@@ -1067,6 +1069,16 @@ public class MainActivity extends Activity {
      diagnosticRow(times,"До начала навигации WebView",site?elapsedText(measured.navigationTiming.startMs()):"—",true);
      diagnosticRow(times,"Первый видимый контент",site?elapsedText(measured.visiblePageMs):"—",true);
      diagnosticRow(times,"Завершение загрузки",site?(measured.loadStarted>=0?"Загрузка…":elapsedText(measured.finishedPageMs)):"—",true);
+     LinearLayout network=settingsGroup(l,"Сетевой фильтр · текущий запуск");
+     NetworkDiagnostics.Snapshot requests=networkDiagnostics.snapshot();
+     diagnosticRow(network,"Запросы ресурсов в WebView",Long.toString(requests.observed()),false);
+     diagnosticRow(network,"Проверено Shield",Long.toString(requests.checked()),false);
+     diagnosticRow(network,"Пропущено фильтром",Long.toString(requests.allowed),false);
+     diagnosticRow(network,"Заблокировано",Long.toString(requests.blocked),false);
+     diagnosticRow(network,"Без проверки Shield",Long.toString(requests.bypassed),false);
+     diagnosticRow(network,"Доля блокировки",requests.checked()==0?"—":String.format(java.util.Locale.US,"%.1f%%",requests.blockedPercent()),false);
+     TextView networkNote=label("Учитываются только запросы ресурсов, полученные через shouldInterceptRequest, без основных навигаций. Доля блокировки рассчитана от проверенных запросов. Это не объём трафика, не скорость интернета и не оценка всей рекламы. Счётчики относятся ко всем вкладкам за текущий запуск.",12,muted);
+     networkNote.setPadding(dp(4),dp(8),dp(4),dp(8));l.addView(networkNote);
      LinearLayout resources=settingsGroup(l,"Ресурсы");
      int live=0;for(Tab t:pages)if(t.web!=null)live++;
      Runtime runtime=Runtime.getRuntime();long heap=(runtime.totalMemory()-runtime.freeMemory())/1048576L;
@@ -1197,7 +1209,7 @@ public class MainActivity extends Activity {
      LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(5);hp.bottomMargin=dp(12);l.addView(hero,hp);
      TextView session=label("Статистика за текущий запуск",13,muted);session.setPadding(dp(3),0,0,dp(8));l.addView(session);
      LinearLayout stats=new LinearLayout(this);stats.setOrientation(0);stats.setBaselineAligned(false);
-     shieldStat(stats,"Запросы рекламы",shieldBlocked.get(),false);shieldStat(stats,"Всплывающие окна",popupBlocked.get(),false);shieldStat(stats,"Ресурсы / TLS",unsafeBlocked.get(),true);
+     shieldStat(stats,"Запросы рекламы",networkDiagnostics.blockedCount(),false);shieldStat(stats,"Всплывающие окна",popupBlocked.get(),false);shieldStat(stats,"Ресурсы / TLS",unsafeBlocked.get(),true);
      l.addView(stats,new LinearLayout.LayoutParams(-1,dp(88)));
      LinearLayout filters=settingsGroup(l,"Фильтры и блокировка");
      settingsToggle(filters,"tab-count","Всплывающие окна","Блокировать автоматическое открытие",shieldPopups,on->{shieldPopups=on;prefs.edit().putBoolean("shield_popups",on).apply();});

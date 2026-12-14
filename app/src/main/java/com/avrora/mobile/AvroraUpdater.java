@@ -86,7 +86,7 @@ final class AvroraUpdater {
     GradientDrawable surface(int color,int radius,int stroke){GradientDrawable d=a.rounded(color,radius);if(stroke!=0)d.setStroke(a.dp(1),stroke);return d;}
     TextView centered(String value,int sp,int color){TextView t=a.label(value,sp,color);t.setGravity(Gravity.CENTER);return t;}
     void gap(LinearLayout l,int n){l.addView(new View(a),new LinearLayout.LayoutParams(1,a.dp(n)));}
-    Button updateButton(String value,boolean primary,Runnable run){Button button=a.button(value,run);button.setTextSize(15);button.setTextColor(primary?0xff081819:a.teal);button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(primary?a.teal:(a.amoled()?0x30101c20:0x301b3036),14,primary?0:(a.amoled()?0x60303e42:0x60455d64)),null));return button;}
+    Button updateButton(String value,boolean primary,Runnable run){Button button=a.button(value,run);button.setTextSize(15);button.setTextColor(primary?0xff081819:a.accentText());button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(primary?a.teal:(a.amoled()?0x30101c20:0x301b3036),14,primary?0:(a.amoled()?0x60303e42:0x60455d64)),null));return button;}
     LinearLayout panel(Dialog d,String heading){
         LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(a.dp(20),a.dp(20),a.dp(20),a.dp(16));
         l.setBackground(surface(a.amoled()?0xf2060a0c:0xf214212b,28,0x8055d6d5));

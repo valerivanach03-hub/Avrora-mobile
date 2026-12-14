@@ -84,3 +84,33 @@ assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,botto
 assert.equal(filter.rutubePromoBox(rutubeApp,{left:0,top:0,right:400,bottom:800},400,800,false),false);
 assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,bottom:735},400,800,true),false);
 console.log("Shield overlay classifier smoke tests passed");
+
+
+ // Exercise the real scheduling code without needing a browser or wall-clock delays.
+ {
+   let now=0,id=0,mutate;
+   const pending=new Map(), listeners=new Map(), winListeners=new Map();
+   const doc={hidden:false,documentElement:{},body:null,
+     addEventListener:(name,fn)=>listeners.set(name,fn),
+     removeEventListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
+   const win={addEventListener:(name,fn)=>winListeners.set(name,fn),
+     removeEventListener:(name,fn)=>{if(winListeners.get(name)===fn)winListeners.delete(name);}};
+   const ctx={URL,document:doc,window:win,location:{hostname:"example.org",pathname:"/"},
+     Date:{now:()=>now},
+     setTimeout:(fn,delay)=>{const key=++id;pending.set(key,{fn,due:now+delay});return key;},
+     clearTimeout:key=>pending.delete(key),setInterval:()=>1,clearInterval:()=>{},
+     MutationObserver:class{constructor(fn){mutate=fn;}observe(){}disconnect(){}}};
+   const scheduler=vm.runInNewContext(fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8"),ctx);
+   const due=()=>[...pending.values()].map(x=>x.due);
+   const run=()=>{const [key,value]=pending.entries().next().value;now=value.due;pending.delete(key);value.fn();};
+   scheduler.applyFilter(true,false);
+   assert.deepEqual(due(),[120]);run();
+   listeners.get("scroll")();assert.deepEqual(due(),[360]);
+   now=150;listeners.get("scroll")();assert.deepEqual(due(),[360]);
+   mutate([{type:"childList",target:{}}]);assert.deepEqual(due(),[270]);run();
+   listeners.get("scroll")();doc.hidden=true;listeners.get("visibilitychange")();
+   assert.deepEqual(due(),[]);listeners.get("scroll")();assert.deepEqual(due(),[]);
+   doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(due(),[390]);
+   win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);
+   console.log("Shield scheduler smoke tests passed");
+ }

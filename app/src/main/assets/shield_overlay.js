@@ -170,6 +170,9 @@
       if(!candidates.has(el)||hit)candidates.set(el,!!hit);
     }
   }
+  function playingVideo(el){
+    return !!el&&el.tagName==="VIDEO"&&el.isConnected&&el.paused===false&&!el.ended;
+  }
   function applyFilter(enabled,siteSpecific,background=false){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
@@ -178,6 +181,23 @@
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
     let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer, pendingFull=false, nativeBackground=!!background;
+    let activeVideo=null,lastFullScan=-Infinity;
+    const VIDEO_FULL_SCAN_GAP=600;
+    function videoDelay(){
+      if(!playingVideo(activeVideo)){activeVideo=null;return 0;}
+      return Math.max(0,VIDEO_FULL_SCAN_GAP-(Date.now()-lastFullScan));
+    }
+    function mediaChanged(event){
+      const el=event.target;
+      if(playingVideo(el))activeVideo=el;
+      else if(activeVideo===el){activeVideo=null;queue();}
+    }
+    function discoverVideo(){
+      if(playingVideo(activeVideo))return;
+      activeVideo=null;
+      const videos=document.querySelectorAll("video");
+      for(let i=0;i<Math.min(videos.length,12);i++)if(playingVideo(videos[i])){activeVideo=videos[i];break;}
+    }
     function rememberHide(el){
       if(hidden.has(el)){
         if(el.style.getPropertyValue("display")!=="none"||el.style.getPropertyPriority("display")!=="important")el.style.setProperty("display","none","important");
@@ -302,8 +322,14 @@
       }
     }
     function scan(){
-      timer=0;timerDue=0;const full=pendingFull;pendingFull=false;if(dead||!document.body||document.hidden||nativeBackground)return;
-      if(full)pruneObservedRoots();
+      timer=0;timerDue=0;
+      if(dead||!document.body||document.hidden||nativeBackground){pendingFull=false;return;}
+      const full=pendingFull;
+      // A previously queued scroll timer may have been promoted to a full
+      // scan by player mutations. Respect the same minimum gap in that case.
+      if(full){const wait=videoDelay();if(wait>0){schedule(wait,true);return;}}
+      pendingFull=false;
+      if(full){lastFullScan=Date.now();discoverVideo();pruneObservedRoots();}
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
@@ -365,6 +391,7 @@
     function schedule(delay,full){
       if(dead||document.hidden||nativeBackground)return;
       pendingFull=pendingFull||full;
+      if(pendingFull)delay=Math.max(delay,videoDelay());
       const due=Date.now()+delay;
       // A mutation can advance a pending scroll scan; continuous events
       // cannot postpone an already scheduled scan indefinitely.
@@ -378,7 +405,7 @@
       clearTimeout(timer);timer=0;timerDue=0;pendingFull=false;
       if(interval){clearInterval(interval);interval=0;}
       if(observing){observer.disconnect();observing=false;}
-      observedRoots.clear();
+      observedRoots.clear();activeVideo=null;lastFullScan=-Infinity;
     }
     function resume(){
       if(dead||document.hidden||nativeBackground)return;
@@ -400,13 +427,16 @@
     document.addEventListener("visibilitychange",visibilityChanged);
     document.addEventListener("scroll",queueScroll,{capture:true,passive:true});
     window.addEventListener("resize",queue);
+    const mediaEvents=["playing","pause","ended","emptied"];
+    for(const event of mediaEvents)document.addEventListener(event,mediaChanged,true);
     window[KEY]={enabled,siteSpecific,mode,scan:queue,setBackground,stop:function(){
       dead=true;suspend();
       document.removeEventListener("visibilitychange",visibilityChanged);document.removeEventListener("scroll",queueScroll,true);window.removeEventListener("resize",queue);
+      for(const event of mediaEvents)document.removeEventListener(event,mediaChanged,true);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}
       hidden.clear();observedRoots.clear();searchHidden.clear();
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo};
 })()

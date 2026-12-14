@@ -86,10 +86,15 @@ jobs:
           path: Avrora-Mobile-*.apk
           if-no-files-found: error
 
-      - name: Download signed upgrade baseline (Build 129)
+      - name: Download most recent earlier signed upgrade baseline
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download build-129 --repo "$GITHUB_REPOSITORY" --pattern 'Avrora-Mobile-*.apk' --dir build-previous
+        run: |
+          set -euo pipefail
+          TAG="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | awk -v run="$GITHUB_RUN_NUMBER" '/^build-[0-9]+$/ {n=substr($0,7)+0; if(n<run && n>best){best=n; tag=$0}} END {print tag}')"
+          test -n "$TAG"
+          echo "Upgrade baseline: $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Avrora-Mobile-*.apk' --dir build-previous
 
       - name: Enable KVM for Android release smoke test
         run: |
@@ -127,5 +132,5 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already published; preserving existing signed asset."
           else
-            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile Performance 2.0. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile Performance 3.0. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
           fi

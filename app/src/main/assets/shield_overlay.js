@@ -129,14 +129,14 @@
   function rutubePromoBox(text,rect,width,height,containsContent){
     return !containsContent&&rutubeGeometry(rect,width,height)&&rutubePromo(text);
   }
-  function applyFilter(enabled,siteSpecific){
+  function applyFilter(enabled,siteSpecific,background=false){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
-    if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&old.mode===mode&&typeof old.scan==="function"){old.scan();return;}
+    if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&old.mode===mode&&typeof old.scan==="function"){if(typeof old.setBackground==="function")old.setBackground(background);old.scan();return;}
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
-    let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer, pendingFull=false;
+    let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer, pendingFull=false, nativeBackground=!!background;
     function rememberHide(el){
       if(hidden.has(el)){
         if(el.style.getPropertyValue("display")!=="none"||el.style.getPropertyPriority("display")!=="important")el.style.setProperty("display","none","important");
@@ -220,7 +220,7 @@
       }
     }
     function scan(){
-      timer=0;timerDue=0;const full=pendingFull;pendingFull=false;if(dead||!document.body||document.hidden)return;
+      timer=0;timerDue=0;const full=pendingFull;pendingFull=false;if(dead||!document.body||document.hidden||nativeBackground)return;
       if(full)pruneObservedRoots();
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
@@ -282,7 +282,7 @@
       for(const el of hits){if(!hits.some(other=>other!==el&&other.contains(el)))rememberHide(el);}
     }
     function schedule(delay,full){
-      if(dead||document.hidden)return;
+      if(dead||document.hidden||nativeBackground)return;
       pendingFull=pendingFull||full;
       const due=Date.now()+delay;
       // A mutation can advance a pending scroll scan; continuous events
@@ -300,13 +300,17 @@
       observedRoots.clear();
     }
     function resume(){
-      if(dead||document.hidden)return;
+      if(dead||document.hidden||nativeBackground)return;
       if(!observing){observer.observe(document.documentElement,observerOptions);observing=true;}
       if(!interval)interval=setInterval(queue,1500);
       // A full scan rediscovers shadow trees and changes made while hidden.
       queue();
     }
-    function visibilityChanged(){if(document.hidden)suspend();else resume();}
+    function visibilityChanged(){if(document.hidden||nativeBackground)suspend();else resume();}
+    function setBackground(value){
+      value=!!value;if(nativeBackground===value)return;
+      nativeBackground=value;visibilityChanged();
+    }
     observer=new MutationObserver(records=>{
       if(records.some(r=>!(r.type==="attributes"&&hidden.has(r.target)&&r.attributeName==="style"&&r.target.style.getPropertyValue("display")==="none")))queue();
     });
@@ -315,7 +319,7 @@
     document.addEventListener("visibilitychange",visibilityChanged);
     document.addEventListener("scroll",queueScroll,{capture:true,passive:true});
     window.addEventListener("resize",queue);
-    window[KEY]={enabled,siteSpecific,mode,scan:queue,stop:function(){
+    window[KEY]={enabled,siteSpecific,mode,scan:queue,setBackground,stop:function(){
       dead=true;suspend();
       document.removeEventListener("visibilitychange",visibilityChanged);document.removeEventListener("scroll",queueScroll,true);window.removeEventListener("resize",queue);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}

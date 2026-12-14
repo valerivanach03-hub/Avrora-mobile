@@ -29,7 +29,7 @@ final class DynamicChrome {
     private float openness=1f;
     private final Button handle;
     private static final long HANDLE_IDLE_MS=2000L;
-    private boolean handleTouching;
+    private boolean handleTouching,handleFading;
     private int handleToken;
     private final Runnable handleIdle=this::fadeIdleHandle;
     private final AccessibilityManager accessibility;
@@ -147,6 +147,7 @@ final class DynamicChrome {
     private void cancelHandleIdle(){
         overlay.removeCallbacks(handleIdle);
         ++handleToken;
+        handleFading=false;
         handle.animate().cancel();
     }
     private boolean idleHandleEligible(){
@@ -164,27 +165,35 @@ final class DynamicChrome {
         if(!idleHandleEligible()||handleTouching||keepHandleForAccessibility())return;
         cancelHandleIdle();
         final int id=handleToken;
+        handleFading=true;
         handle.animate().alpha(0f).setDuration(220L)
             .setInterpolator(easing)
             .withEndAction(()->{
-                if(id!=handleToken||!idleHandleEligible()||handleTouching)return;
+                if(id!=handleToken)return;
+                handleFading=false;
+                if(!idleHandleEligible()||handleTouching)return;
                 handle.setVisibility(View.INVISIBLE);
                 handle.setEnabled(false);
             }).start();
     }
     private void wakeHandle(){
         if(!idleHandleEligible())return;
-        if(handle.getVisibility()==View.VISIBLE&&handle.getAlpha()>=.999f)return;
+        if(!handleFading&&handle.getVisibility()==View.VISIBLE&&handle.getAlpha()>=.999f)return;
         cancelHandleIdle();
         if(handle.getVisibility()!=View.VISIBLE)handle.setAlpha(0f);
         showHandle();handle.setEnabled(true);
         handle.animate().alpha(1f).setDuration(150L)
             .setInterpolator(easing).start();
     }
-    void suspendHandle(){handleTouching=false;cancelHandleIdle();}
+    void suspendHandle(){
+        handleTouching=false;resetGesture();lowerGestureCandidate=false;lowerGestureConsumed=false;
+        cancelHandleIdle();
+        if(lowerMotion!=null){cancelLower();finishLower(lowerOpen);}
+    }
     void resumeHandle(){wakeHandle();scheduleHandleIdle();}
     private void hideHandle(){
-        handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);handle.setTranslationY(0f);
+        if(handle.getVisibility()!=View.INVISIBLE)handle.setVisibility(View.INVISIBLE);
+        alpha(handle,1f);translationY(handle,0f);
     }
     // The lower bar is independent of the scroll-driven address bar.
     private boolean manualLowerMode(){
@@ -207,13 +216,11 @@ final class DynamicChrome {
     }
     private void renderLower(float value){
         lowerOpenness=clamp(value);
-        bottom.setAlpha(lowerOpenness);
-        bottom.setTranslationY(0f);
-        bottom.setScaleX(1f);bottom.setScaleY(1f);
+        alpha(bottom,lowerOpenness);
         float reveal=manualLower?1f-lowerOpenness:0f;
         if(reveal>0f){
-            showHandle();handle.setAlpha(reveal);
-            handle.setTranslationY(0f);
+            if(handle.getVisibility()!=View.VISIBLE)showHandle();
+            alpha(handle,reveal);
         }else hideHandle();
     }
     private void finishLower(boolean open){
@@ -321,15 +328,16 @@ final class DynamicChrome {
     }
     private void resetGesture(){tracking=decided=false;owner=null;pointer=-1;dx=dy=0;}
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
+    private static void alpha(View v,float value){if(v.getAlpha()!=value)v.setAlpha(value);}
+    private static void translationY(View v,float value){if(v.getTranslationY()!=value)v.setTranslationY(value);}
     private void render(float fraction){
         openness=clamp(fraction);
         // Animate a single top inset, not the entire page's translation.
         // The bottom edge and all lower chrome remain anchored throughout.
-        a.frame.setTranslationY(0f);
         updateContentInsets();
-        top.setTranslationY(-topHeight*(1f-openness));
-        progress.setTranslationY(-(topHeight+progressHeight)*(1f-openness));
-        top.setAlpha(openness);
+        translationY(top,-topHeight*(1f-openness));
+        translationY(progress,-(topHeight+progressHeight)*(1f-openness));
+        alpha(top,openness);
     }
     private void finish(boolean open){
         render(open?1f:0f);

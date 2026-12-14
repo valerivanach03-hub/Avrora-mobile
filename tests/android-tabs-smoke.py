@@ -92,6 +92,12 @@ if __name__ == "__main__":
         tap("Назад в предыдущий раздел", "content-desc")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print("History, bookmarks and settings navigation passed")
+        tap("Меню", "content-desc")
+        tap("Очистить данные")
+        tap("Очистить только кэш")
+        open_tabs(3)
+        tap("Готово")
+        print("Cache-only action preserves open tabs")
     else:
         raise SystemExit("use create, benchmark or verify")
     print("Tab UI check passed:", sys.argv[1])

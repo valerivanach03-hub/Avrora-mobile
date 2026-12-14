@@ -43,15 +43,20 @@ final class BlobDownload {
         catch(Exception e){toast("Некорректная ссылка на файл.");return;}
         if(length>LIMIT){toast("Временные файлы поддерживаются до 32 МБ.");return;}
         source=w;page=p;origin=o;url=link;name=filename;mime=cleanMime(type);tab=a.current;navigation=tab.navigationGeneration;
+        key="__avroraDownload"+UUID.randomUUID().toString().replace("-","");
+        // Start retaining the offered Blob before waiting for user confirmation.
+        // No file is written until the user accepts.
+        String script="(function(){var k="+JSONObject.quote(key)+",u="+JSONObject.quote(url)+",o="+JSONObject.quote(origin)+";if(location.origin!==o)return false;var s={status:'waiting'};window[k]=s;function ready(b){if(!(b instanceof Blob)||b.size<1){s.status='empty';return;}if(b.size>"+LIMIT+"){s.status='large';return;}s.blob=b;s.size=b.size;s.mime=b.type;s.status='ready';}var kept=window.__avroraBlobCapture&&window.__avroraBlobCapture.take(u);if(kept){ready(kept);}else{fetch(u).then(function(r){if(!r.ok)throw Error();return r.blob();}).then(ready).catch(function(){s.status='unavailable';});}return true;})()";
+        try{source.evaluateJavascript(script,null);}catch(RuntimeException e){fail("Не удалось прочитать временную ссылку.");return;}
         confirm=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Скачать файл?")
             .setMessage(name+"\nИсточник: "+Uri.parse(p).getHost()+"\nВременный файл страницы. Максимальный размер — 32 МБ.")
             .setNegativeButton("Отмена",null).setPositiveButton("Скачать",(x,y)->start()).create();
-        confirm.setOnDismissListener(x->confirm=null);confirm.show();
+        confirm.setOnDismissListener(x->{confirm=null;if(!running)cleanup();});confirm.show();
     }
     private String cleanMime(String type){return type!=null&&type.matches("[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+")?type:"application/octet-stream";}
     private void start(){
-        if(!samePage()){toast("Страница изменилась. Выберите файл заново.");return;}
-        running=true;total=offset=0;key="__avroraDownload"+UUID.randomUUID().toString().replace("-","");
+        if(!samePage()){fail("Страница изменилась. Выберите файл заново.");return;}
+        running=true;total=offset=0;
         try{
             File dir=a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if(dir==null)throw new IOException();
@@ -60,8 +65,7 @@ final class BlobDownload {
             progress=new ProgressDialog(a,a.dialogTheme());progress.setTitle("Загрузка файла");progress.setMessage(name);progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);progress.setMax(100);progress.setIndeterminate(true);
             progress.setButton(DialogInterface.BUTTON_NEGATIVE,"Отмена",(x,y)->close());progress.setOnCancelListener(x->close());progress.setCanceledOnTouchOutside(false);progress.show();
             h.postDelayed(timeout,120000);
-            String script="(function(){var k="+JSONObject.quote(key)+",u="+JSONObject.quote(url)+",o="+JSONObject.quote(origin)+";if(location.origin!==o)return false;var s={status:'waiting'};window[k]=s;fetch(u).then(function(r){if(!r.ok)throw Error();return r.blob();}).then(function(b){if(b.size>"+LIMIT+"||b.size<1){s.status='error';return;}s.blob=b;s.size=b.size;s.mime=b.type;s.status='ready';}).catch(function(){s.status='error';});return true;})()";
-            source.evaluateJavascript(script,res->{if(!running)return;if(!"true".equals(res)){fail("Не удалось получить временный файл.");return;}poll();});
+            poll();
         }catch(Exception e){fail("Не удалось подготовить загрузку.");}
     }
     private void poll(){
@@ -71,11 +75,14 @@ final class BlobDownload {
             try{
                 JSONObject o=new JSONObject(res);String status=o.getString("status");
                 if("waiting".equals(status)){h.postDelayed(this::poll,100);return;}
+                if("large".equals(status)){fail("Размер временного файла превышает 32 МБ.");return;}
+                if("empty".equals(status)){fail("Сайт предоставил пустой файл.");return;}
+                if("unavailable".equals(status)){fail("Временная ссылка уже недоступна. Обновите страницу и повторите скачивание.");return;}
                 if(!"ready".equals(status))throw new IOException();
                 total=o.getLong("size");if(total<=0||total>LIMIT)throw new IOException();
                 if("application/octet-stream".equals(mime))mime=cleanMime(o.optString("mime"));
                 if(progress!=null)progress.setIndeterminate(false);requestChunk();
-            }catch(Exception ex){fail("Временный файл недоступен или превышает 32 МБ. Попробуйте ещё раз.");}
+            }catch(Exception ex){fail("Не удалось прочитать данные временного файла.");}
         });
     }
     private void requestChunk(){
@@ -111,8 +118,8 @@ final class BlobDownload {
     }
     private void fail(String text){cleanup();toast(text);}
     private void cleanup(){
-        boolean wasRunning=running;running=false;h.removeCallbacksAndMessages(null);
-        if(wasRunning&&samePage()&&key!=null){try{source.evaluateJavascript("delete window["+JSONObject.quote(key)+"]",null);}catch(RuntimeException ignored){}}
+        running=false;h.removeCallbacksAndMessages(null);
+        if(samePage()&&key!=null){try{source.evaluateJavascript("delete window["+JSONObject.quote(key)+"]",null);}catch(RuntimeException ignored){}}
         if(out!=null){try{out.close();}catch(IOException ignored){}out=null;}
         if(file!=null){file.delete();file=null;}
         if(progress!=null){progress.dismiss();progress=null;}

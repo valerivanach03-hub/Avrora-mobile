@@ -129,6 +129,34 @@
   function rutubePromoBox(text,rect,width,height,containsContent){
     return !containsContent&&rutubeGeometry(rect,width,height)&&rutubePromo(text);
   }
+  // Subscription upsell: require the actual promotional wording, not just
+  // a reference to RUTUBE, subscriptions or background playback.
+  function rutubeSubscription(text){
+    const t=String(text||"").replace(/\s+/g," ").trim();
+    return t.length<=700&&/смотрите\s+в\s+фоновом\s+режиме\s+с\s+подпиской\s+RUTUBE/i.test(t)
+      &&/видео\s+без\s+рекламы/i.test(t)&&/просмотр\s+без\s+интернета/i.test(t)
+      &&/(?:оформить|узнать\s+больше)/i.test(t);
+  }
+  function rutubeSubscriptionBox(text,rect,width,height,positioned,containsContent){
+    if(!positioned||containsContent||!rect||width<=0||height<=0)return false;
+    const w=Math.min(rect.right,width)-Math.max(rect.left,0);
+    const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
+    return w>=width*.60&&h>=height*.24&&rutubeSubscription(text);
+  }
+  const SUB_CONTENT='main,article,nav,header,footer,[role="main"],[role="navigation"],video,audio,iframe,form,input,textarea';
+  function subscriptionClose(el){
+    const controls=el.querySelectorAll('button,[role="button"],[aria-label],[title]');
+    for(let i=0;i<Math.min(controls.length,40);i++){
+      const b=controls[i];
+      const label=[b.getAttribute("aria-label"),b.getAttribute("title"),b.textContent].filter(Boolean).join(" ").trim();
+      const names=[b.getAttribute("class"),b.getAttribute("data-testid")].filter(Boolean).join(" ");
+      if(/^(?:закрыть(?:\s+окно)?|close(?:\s+dialog)?|dismiss|[×✕✖✗])$/i.test(label)
+          ||(!label&&/(?:^|[\s_-])(?:close|dismiss)(?:$|[\s_-])/i.test(names))){
+        if(typeof b.click==="function"&&!b.disabled)return b;
+      }
+    }
+    return null;
+  }
   function applyFilter(enabled,siteSpecific,background=false){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
@@ -207,6 +235,30 @@
       if(text.length>4000)return false;
       return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }
+    const dismissedSubscriptions=new WeakMap();
+    function dismissSubscription(el){
+      if(mode!=="rutube"||!el||hidden.has(el)||el.matches("html,body,"+SUB_CONTENT))return false;
+      const style=getComputedStyle(el),rect=el.getBoundingClientRect();
+      if(!visible(el,style)||!rect||rect.right-rect.left<innerWidth*.60||rect.bottom-rect.top<innerHeight*.24)return false;
+      const positioned=["fixed","absolute","sticky"].includes(style.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
+      const text=(el.innerText||"").trim();
+      if(!rutubeSubscriptionBox(text,rect,innerWidth,innerHeight,positioned,!!el.querySelector(SUB_CONTENT)))return false;
+      // Use the site's own close action when available. It also removes
+      // the backdrop, focus trap and any scroll lock.
+      const close=subscriptionClose(el);
+      if(close){
+        const now=Date.now(),last=dismissedSubscriptions.get(close);
+        if(last===undefined||now-last>=2000){dismissedSubscriptions.set(close,now);close.click();}
+        return true;
+      }
+      // Only hide a self-contained fixed dialog/overlay with the exact
+      // promo text. Never hide a page shell or a separate, unrelated backdrop.
+      if(covers(rect,innerWidth,innerHeight)&&style.position==="fixed"
+          &&el.matches('dialog,[role="dialog"],[aria-modal="true"],[class*="overlay" i],[class*="modal" i]')){
+        rememberHide(el);return true;
+      }
+      return false;
+    }
     function pruneObservedRoots(){
       let changed=false;
       for(const root of observedRoots){
@@ -262,7 +314,7 @@
             const el=labels[n];
             if(el.childElementCount>3)continue;
             const t=String(el.textContent||"").trim();
-            if(t.length<=260&&/Приложение\s+RUTUBE|Блокировщик\s+рекламы/i.test(t))add(el,false);
+            if(t.length<=260&&/Приложение\s+RUTUBE|Блокировщик\s+рекламы|Смотрите\s+в\s+фоновом\s+режиме/i.test(t))add(el,false);
           }
         }
         const marked=root.querySelectorAll(selector);
@@ -276,6 +328,8 @@
         }
       }
       }
+      // Attempt native dismissal before generic hiding, so the modal backdrop is released.
+      if(mode==="rutube")for(const [el] of candidates)if(dismissSubscription(el))return;
       const hits=[];
       for(const [el,topHit] of candidates){if(isAd(el,topHit))hits.push(el);}
       // Prefer the ad container over its individual pieces, but not the main site.
@@ -327,5 +381,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose};
 })()

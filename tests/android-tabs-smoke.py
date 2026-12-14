@@ -66,6 +66,18 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["create"]:
         create_tabs()
+    elif sys.argv[1:] == ["benchmark"]:
+        # Identical local UI workload for both APKs, with four restored tabs.
+        # Avoid network-dependent page loading in this comparison.
+        for _ in range(3):
+            open_tabs(4)
+            tap("Готово")
+            tap("Меню", "content-desc")
+            tap("Настройки")
+            find_node("Защита и производительность")
+            tap("Назад в предыдущий раздел", "content-desc")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            find_node("Вкладки", "content-desc")
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
         tap("Меню", "content-desc")
@@ -81,5 +93,5 @@ if __name__ == "__main__":
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print("History, bookmarks and settings navigation passed")
     else:
-        raise SystemExit("use create or verify")
+        raise SystemExit("use create, benchmark or verify")
     print("Tab UI check passed:", sys.argv[1])

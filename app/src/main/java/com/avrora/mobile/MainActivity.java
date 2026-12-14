@@ -227,17 +227,18 @@ public class MainActivity extends Activity {
  String shieldHost(String url){try{return ShieldRules.host(Uri.parse(url==null?"":url).getHost());}catch(RuntimeException e){return "";}}
  String shieldOverlayScript;
  String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try(InputStream in=getAssets().open("shield_overlay.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);shieldOverlayScript=out.toString("UTF-8");}catch(IOException e){shieldOverlayScript="";}return shieldOverlayScript;}
- private final String[] cosmeticScripts=new String[4];
+ private final String[] cosmeticScripts=new String[8];
  void applyShieldCosmetics(Tab t,WebView v){
-     String url=t.url;if(!secureUrl(url))return;
+     String url=t.url;if(t.web!=v||destroying||!secureUrl(url))return;
      String host=shieldHost(url);
      boolean overlay=shield&&!shieldExceptions.contains(host)&&shieldCosmetic&&ShieldRules.filterPage(url);
      boolean targeted=ShieldRules.matches(host,"zaycev.net")||ShieldRules.mailArticleHost(host);
-     int slot=(overlay?2:0)|(targeted?1:0);
+     boolean background=eco&&(stopped||t!=current);
+     int slot=(overlay?2:0)|(targeted?1:0)|(background?4:0);
      String js=cosmeticScripts[slot];
      if(js==null){
          String css=overlay?ShieldRules.COSMETIC_CSS:"",script=overlayScript();
-         js="(function(){try{var id='avrora-shield-style',s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}var css="+org.json.JSONObject.quote(css)+";if(s.textContent!==css)s.textContent=css;"+(script.isEmpty()?"":script+".applyFilter("+overlay+","+targeted+");")+"}catch(e){}})();";
+         js="(function(){try{var id='avrora-shield-style',s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}var css="+org.json.JSONObject.quote(css)+";if(s.textContent!==css)s.textContent=css;"+(script.isEmpty()?"":script+".applyFilter("+overlay+","+targeted+","+background+");")+"}catch(e){}})();";
          cosmeticScripts[slot]=js;
      }
      v.evaluateJavascript(js,null);
@@ -253,7 +254,7 @@ public class MainActivity extends Activity {
  }
  void finishHomeTransition(Tab t,WebView v){if(t.web!=v||t.homeRequested||!t.showingHome||!secureUrl(t.url))return;t.showingHome=false;v.setBackgroundColor(bg);if(v==active){updateBackdrop(false);address.setText(t.url);}}
  void release(Tab t){WebView w=t.web;if(w==null)return;if(!destroying&&pages.contains(t)){ArrayList<String> history=backSnapshot(t);t.archivedBack.clear();t.archivedBack.addAll(history);}t.resetNativeBack=false;if(w==fileOwner)cancelWebFile();if(t==photoTab)clearSearchPhoto();t.web=null;t.sessionHistoryValid=false;t.loadStarted=-1L;t.showingHome=false;t.navigationGeneration++;android.view.ViewParent parent=w.getParent();if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(w);w.animate().cancel();w.setDownloadListener(null);w.stopLoading();w.setWebChromeClient(null);w.destroy();}
- void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){captureOnSwitch(current);setTabPaused(current,eco);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco);syncWebTimers(stopped&&eco);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(t.url);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco){active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
+ void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){captureOnSwitch(current);setTabPaused(current,eco);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost)applyShieldCosmetics(t,active);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(t.url);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco){active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
  private long selectionCounter;
  private int ramTier=2,heapClassMb,ecoReleased,memoryPressureLevel,memoryPressureEvents;
  private long memoryPressureUntil;
@@ -288,7 +289,15 @@ public class MainActivity extends Activity {
  };
  private boolean canTrimHome(Tab t){return t!=current&&t.web!=null&&t.homeRequested&&t.url.isEmpty()&&t.securityError.isEmpty()&&t.web!=fileOwner&&t!=photoTab;}
  private void scheduleIdleHomeTrim(){if(root==null)return;root.removeCallbacks(idleHomeTrim);if(eco&&!stopped&&!destroying)root.postDelayed(idleHomeTrim,ramTier==0?800L:1200L);}
- private void setTabPaused(Tab t,boolean paused){if(t.web==null||t.webPaused==paused)return;if(paused)t.web.onPause();else{t.sessionHistoryValid=false;t.web.onResume();}t.webPaused=paused;}
+ private void setTabPaused(Tab t,boolean paused){
+     WebView web=t.web;if(web==null||t.webPaused==paused)return;
+     // Keep the cosmetic scheduler asleep even when a detached WebView
+     // reports itself visible. Network filtering is independent of this.
+     if(!paused){t.sessionHistoryValid=false;web.onResume();}
+     if(secureUrl(t.url))web.evaluateJavascript("(function(){var s=window.__avroraOverlayFilter;if(s&&s.setBackground)s.setBackground("+paused+");})();",null);
+     if(paused)web.onPause();
+     t.webPaused=paused;
+ }
  private void syncWebTimers(boolean pause){
      if(webTimersPaused==pause)return;
      WebView web=active;

@@ -23,6 +23,13 @@ start_app() {
   grep -Eq '^Status: ok' "build-smoke/$label.txt"
   check_alive
 }
+benchmark_ui() {
+  local label="$1"
+  # Both runs use the same local tab/menu workload and emulator settings.
+  adb shell dumpsys gfxinfo "$PACKAGE" reset > /dev/null
+  python3 tests/android-tabs-smoke.py benchmark
+  adb shell dumpsys gfxinfo "$PACKAGE" > "build-smoke/gfx-$label.txt"
+}
 adb install "$APK"
 adb shell am force-stop "$PACKAGE"
 start_app cold-start
@@ -51,11 +58,13 @@ adb uninstall "$PACKAGE"
 adb install "$PREVIOUS"
 start_app previous-release
 python3 tests/android-tabs-smoke.py create
+benchmark_ui previous
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am force-stop "$PACKAGE"
 adb install -r "$APK"
 start_app upgrade
+benchmark_ui current
 python3 tests/android-tabs-smoke.py verify
 check_alive
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-after-upgrade.txt
@@ -67,6 +76,7 @@ adb pull /sdcard/avrora-smoke.png build-smoke/upgrade.png
   echo 'Fresh installation, cold start, resume, process restart and same-APK replacement passed.'
   echo 'Four additional background/foreground cycles passed without a detected process crash.'
   echo 'Upgrade from previous signed release preserved four tabs; closing one updated the list to three.'
+  echo 'Identical three-cycle tab and settings navigation benchmark completed before and after upgrade.'
   echo 'Memory dumps are snapshots, not proof of leak-free operation.'
   echo 'Startup timings are emulator measurements, not physical-device benchmarks.'
   for label in cold-start resume process-restart reinstall cycle-{1..4} previous-release upgrade; do
@@ -75,3 +85,5 @@ adb pull /sdcard/avrora-smoke.png build-smoke/upgrade.png
     grep -E '^(TotalTime|WaitTime|Status):' "build-smoke/$label.txt" || true
   done
 } >> "$GITHUB_STEP_SUMMARY"
+
+python3 tests/android-frame-report.py build-smoke/gfx-previous.txt build-smoke/gfx-current.txt >> "$GITHUB_STEP_SUMMARY"

@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L; boolean loadCommitted,webPaused; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; boolean loadCommitted,webPaused; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){if(!r.isForMainFrame()&&shouldFilterRequests(t)&&ShieldRules.blockedRequest(r.getUrl().getHost(),r.getUrl().getPath())){shieldBlocked.incrementAndGet();return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}return null;}
  @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,android.net.http.SslError error){handler.cancel();unsafeBlocked.incrementAndGet();if(t.web==v&&!destroying){String failed=error.getUrl();if(sameSecurityUrl(failed,t.url))blockPage(t,v,failed,"Не удалось установить безопасное соединение",sslReason(error.getPrimaryError()));}}
  @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest request,int threatType,SafeBrowsingResponse callback){if(Build.VERSION.SDK_INT>=27)callback.backToSafety(false);unsafeBlocked.incrementAndGet();if(t.web==v&&!destroying){if(request.isForMainFrame())blockPage(t,v,request.getUrl().toString(),"Опасный сайт заблокирован","Системная проверка безопасности обнаружила потенциально опасную страницу.");}}
- public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){if(t.web!=v||destroying)return;if(secureUrl(url)){if(t.homeRequested||!t.securityError.isEmpty())return;if(v==fileOwner&&!origin(url).equals(fileOrigin))cancelWebFile();if(t==photoTab&&!imageSearchPage(url))clearSearchPhoto();t.navigationGeneration++;t.url=url;t.title="";t.loadStarted=SystemClock.elapsedRealtime();t.loadCommitted=false;if(v==active){revealChrome();updateBackdrop(t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(url);}scheduleSessionSave();}else if(t.url.isEmpty()&&v==active)updateBackdrop(true);}
+ public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){if(t.web!=v||destroying)return;if(secureUrl(url)){if(t.homeRequested||!t.securityError.isEmpty())return;if(v==fileOwner&&!origin(url).equals(fileOrigin))cancelWebFile();if(t==photoTab&&!imageSearchPage(url))clearSearchPhoto();t.navigationGeneration++;t.url=url;t.title="";t.loadStarted=SystemClock.elapsedRealtime();t.loadCommitted=false;t.visiblePageMs=-1L;t.finishedPageMs=-1L;if(v==active){revealChrome();updateBackdrop(t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(url);}scheduleSessionSave();}else if(t.url.isEmpty()&&v==active)updateBackdrop(true);}
  public void doUpdateVisitedHistory(WebView v,String url,boolean reload){if(t.web!=v||destroying||!t.securityError.isEmpty())return;if(secureUrl(url)){if(t.homeRequested)return;t.url=url;if(v==active&&!url.contentEquals(address.getText()))address.setText(url);scheduleSessionSave();}else if(url!=null&&(url.startsWith("data:")||url.equals("about:blank"))&&t.url.isEmpty()){t.url="";t.title="";t.showingHome=true;if(v==active){revealChrome();updateBackdrop(true);address.setText("");}scheduleSessionSave();}}
  public void onPageCommitVisible(WebView v,String url){if(t.web==v&&!destroying&&t.securityError.isEmpty()&&secureUrl(url)&&url.equals(t.url)){if(t.resetNativeBack){v.clearHistory();t.resetNativeBack=false;scheduleSessionSave();}recordPageTiming(t,false);finishHomeTransition(t,v);BlobCapture.install(v);applyShieldCosmetics(t,v);}}
  public void onPageFinished(WebView v,String url){if(t.web!=v||destroying||!t.securityError.isEmpty())return;if(secureUrl(url)){if(t.homeRequested||!url.equals(t.url))return;recordPageTiming(t,true);if(t.resetNativeBack){v.clearHistory();t.resetNativeBack=false;}BlobCapture.install(v);applyShieldCosmetics(t,v);t.title=v.getTitle()==null?"":v.getTitle();save("history",url);if(!t.title.isEmpty()&&!t.title.equals(prefs.getString("title:"+url,"")))prefs.edit().putString("title:"+url,t.title).apply();if(t.showingHome){final long generation=t.navigationGeneration;v.postVisualStateCallback(generation,new WebView.VisualStateCallback(){@Override public void onComplete(long id){if(t.web==v&&!destroying&&t.navigationGeneration==id&&url.equals(t.url))finishHomeTransition(t,v);}});}}if(v==active&&(secureUrl(url)||t.url.isEmpty())){updateBackdrop(t.url.isEmpty()||t.showingHome);if(!t.url.contentEquals(address.getText()))address.setText(t.url);}scheduleSessionSave();}
@@ -454,7 +454,7 @@ public class MainActivity extends Activity {
      active.setBackgroundColor(Color.TRANSPARENT);
  }
  String logoData(){if(cachedLogo!=null)return cachedLogo;cachedLogo="";try(InputStream in=getResources().openRawResource(R.drawable.logo);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);cachedLogo=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}catch(IOException ignored){}return cachedLogo;}
- void home(){if(current==null||active==null)return;revealChrome();current.archivedBack.clear();current.lastKnownBack.clear();current.resetNativeBack=false;clearSecurityError(current);current.homeRequested=true;current.loadStarted=-1L;active.stopLoading();current.navigationGeneration++;current.showingHome=true;current.url="";current.title="";current.quickRevision=quick().revision();updateBackdrop(true);String logo64=logoData();active.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}body{margin:0;background:"+css(bg)+";color:"+css(fg)+";font-family:sans-serif;text-align:center;"+wallpaperCss()+"}.hero{padding:12vh 18px 80px}.hero>img{width:88px;height:88px;object-fit:contain;border-radius:22px}h1{font-size:30px;letter-spacing:7px;margin:22px 0 8px;color:"+css(accentText())+"}p{font-size:13px;color:"+css(muted)+";line-height:1.6}.tag{color:"+css(accentText())+";font-size:12px;letter-spacing:2px}.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;margin:26px auto;max-width:340px}.links a{min-width:0;text-decoration:none;color:"+css(fg)+";font-size:11px;line-height:1.35}.tile{display:grid;place-items:center;margin:0 auto 7px;width:48px;height:48px;background:"+css(panel)+";border:1px solid "+css(line)+";border-radius:15px;overflow:hidden;color:"+css(accentText())+";font-size:28px}.tile img{display:block;width:46px;height:46px;border-radius:13px}.quick-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tile.add{background:"+(amoled()?"rgba(8,13,15,.62)":"rgba(20,33,43,.62)")+";border:1px dashed rgba(85,214,213,.65)}.foot{font-size:10px;letter-spacing:3px;color:"+css(muted)+";margin-top:30px}</style><body><div class='hero'><img src='data:image/png;base64,"+logo64+"'><h1>AVRORA</h1><div class='tag'>ULTRALIGHT MOBILE</div><p>Минимализм. Скорость. Комфорт.</p><div class='links'>"+shortcuts()+"</div><div class='foot'>AVRORA · 1.0.12</div></div></body></html>","text/html","UTF-8",null);address.setText("");saveSession();}
+ void home(){if(current==null||active==null)return;revealChrome();current.archivedBack.clear();current.lastKnownBack.clear();current.resetNativeBack=false;clearSecurityError(current);current.homeRequested=true;current.loadStarted=-1L;current.visiblePageMs=-1L;current.finishedPageMs=-1L;active.stopLoading();current.navigationGeneration++;current.showingHome=true;current.url="";current.title="";current.quickRevision=quick().revision();updateBackdrop(true);String logo64=logoData();active.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}body{margin:0;background:"+css(bg)+";color:"+css(fg)+";font-family:sans-serif;text-align:center;"+wallpaperCss()+"}.hero{padding:12vh 18px 80px}.hero>img{width:88px;height:88px;object-fit:contain;border-radius:22px}h1{font-size:30px;letter-spacing:7px;margin:22px 0 8px;color:"+css(accentText())+"}p{font-size:13px;color:"+css(muted)+";line-height:1.6}.tag{color:"+css(accentText())+";font-size:12px;letter-spacing:2px}.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;margin:26px auto;max-width:340px}.links a{min-width:0;text-decoration:none;color:"+css(fg)+";font-size:11px;line-height:1.35}.tile{display:grid;place-items:center;margin:0 auto 7px;width:48px;height:48px;background:"+css(panel)+";border:1px solid "+css(line)+";border-radius:15px;overflow:hidden;color:"+css(accentText())+";font-size:28px}.tile img{display:block;width:46px;height:46px;border-radius:13px}.quick-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tile.add{background:"+(amoled()?"rgba(8,13,15,.62)":"rgba(20,33,43,.62)")+";border:1px dashed rgba(85,214,213,.65)}.foot{font-size:10px;letter-spacing:3px;color:"+css(muted)+";margin-top:30px}</style><body><div class='hero'><img src='data:image/png;base64,"+logo64+"'><h1>AVRORA</h1><div class='tag'>ULTRALIGHT MOBILE</div><p>Минимализм. Скорость. Комфорт.</p><div class='links'>"+shortcuts()+"</div><div class='foot'>AVRORA · 1.0.12</div></div></body></html>","text/html","UTF-8",null);address.setText("");saveSession();}
  static final int PHOTO_PICK_REQUEST=708,WEB_FILE_REQUEST=709;
  static final String IMAGE_SEARCH="https://yandex.ru/images/search?rpt=imageview&source=landing";
  Uri searchPhoto; Tab photoTab; boolean photoPickerOpen; PhotoSearch photoSearch;
@@ -545,7 +545,7 @@ public class MainActivity extends Activity {
  void voiceSearch(){if(destroying||current==null)return;if(voicePanel==null)voicePanel=new VoicePanel(this);voicePanel.open();}
  @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==VoicePanel.PERMISSION_REQUEST&&voicePanel!=null)voicePanel.permissionResult(results);}
  void submitVoiceQuery(String query){if(destroying||current==null||query==null)return;query=query.trim();if(query.isEmpty())return;if(query.length()>2000)query=query.substring(0,2000);address.setText(query);go("https://yandex.ru/search/?text="+Uri.encode(query));}
- void go(String t){t=t.trim();if(t.isEmpty()||current==null||active==null)return;String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}revealChrome();clearSecurityError(current);current.homeRequested=false;current.loadStarted=-1L;current.navigationGeneration++;current.url=u;current.title="";if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(u);active.loadUrl(u);saveSession();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();}
+ void go(String t){t=t.trim();if(t.isEmpty()||current==null||active==null)return;String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}revealChrome();clearSecurityError(current);current.homeRequested=false;current.loadStarted=-1L;current.visiblePageMs=-1L;current.finishedPageMs=-1L;current.navigationGeneration++;current.url=u;current.title="";if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(u);active.loadUrl(u);saveSession();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();}
  void save(String k,String u){if(u==null||!u.startsWith("https://"))return;ArrayList<String> a=items(k);if(!a.isEmpty()&&u.equals(a.get(0)))return;a.remove(u);a.add(0,u);if(a.size()>200)a.remove(a.size()-1);prefs.edit().putString(k,android.text.TextUtils.join("\n",a)).apply();} ArrayList<String> items(String k){String s=prefs.getString(k,"");return s.isEmpty()?new ArrayList<>():new ArrayList<>(Arrays.asList(s.split("\n")));}
  private void captureOnSwitch(Tab t){if(t==null)return;long now=SystemClock.elapsedRealtime();if(t.previewGeneration==t.navigationGeneration&&now-t.previewCapturedAt<800L&&previews.get(t)!=null)return;capture(t);}
  void capture(Tab t){WebView w=t==null?null:t.web;if(w==null||w.getWidth()<1||w.getHeight()<1)return;try{int width=previewWidth(),height=Math.max(1,Math.min(width*3/2,(int)((float)width*w.getHeight()/w.getWidth())));android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.RGB_565);android.graphics.Canvas c=new android.graphics.Canvas(bm);c.scale((float)width/w.getWidth(),(float)width/w.getWidth());w.draw(c);previews.put(t,bm);t.previewCapturedAt=SystemClock.elapsedRealtime();t.previewGeneration=t.navigationGeneration;}catch(RuntimeException ignored){}}
@@ -674,7 +674,7 @@ public class MainActivity extends Activity {
      cancel.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),rounded(Color.TRANSPARENT,14),rounded(Color.WHITE,14)));
      l.addView(cancel,new LinearLayout.LayoutParams(-1,dp(46)));d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
- private long activityStarted, firstLayoutMs=-1L, visiblePageMs=-1L, finishedPageMs=-1L;
+ private long activityStarted, firstLayoutMs=-1L;
  private int rendererStops;
  private void measureFirstLayout(){
      root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
@@ -689,32 +689,53 @@ public class MainActivity extends Activity {
      if(t.loadStarted<0)return;
      long elapsed=Math.max(0,SystemClock.elapsedRealtime()-t.loadStarted);
      if(!finished){
-         if(!t.loadCommitted&&t==current)visiblePageMs=elapsed;
+         if(!t.loadCommitted)t.visiblePageMs=elapsed;
          t.loadCommitted=true;
      }else{
-         if(t==current)finishedPageMs=elapsed;
+         t.finishedPageMs=elapsed;
          t.loadStarted=-1L;
      }
  }
  private String elapsedText(long ms){return ms<0?"Нет замера":ms+" мс";}
+ private void diagnosticRow(LinearLayout group,String name,String value,boolean timing){
+     if(group.getChildCount()>0){
+         View divider=new View(this);divider.setBackgroundColor(line);
+         LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(-1,dp(1));sep.leftMargin=dp(14);sep.rightMargin=dp(14);group.addView(divider,sep);
+     }
+     LinearLayout item=row();item.setBackgroundColor(Color.TRANSPARENT);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(14),dp(11),dp(14),dp(11));
+     TextView title=label(name,13,muted);title.setPadding(0,0,dp(12),0);
+     item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+     TextView data=label(value,timing?19:14,timing?teal:fg);data.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+     data.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
+     data.setMaxWidth(dp(145));item.addView(data,new LinearLayout.LayoutParams(-2,-2));
+     group.addView(item,new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void diagnosticButton(LinearLayout parent,String name,boolean primary,Runnable run){
+     Button b=button(name,run);b.setTextSize(15);b.setGravity(Gravity.CENTER);b.setMinHeight(0);b.setMinimumHeight(0);
+     android.graphics.drawable.GradientDrawable surface=rounded(primary?(amoled()?0xff10282a:0xff183c40):bg,16);surface.setStroke(dp(1),primary?0x8055d6d5:line);
+     b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),surface,null));
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(46));lp.topMargin=dp(8);parent.addView(b,lp);
+ }
  private void performanceSettings(){
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Диагностика скорости",this::settings);
-     LinearLayout times=settingsGroup(l,"Последние замеры");
-     times.addView(label("Подготовка первого кадра: "+elapsedText(firstLayoutMs),15,fg));
-     times.addView(label("Первый видимый контент сайта: "+elapsedText(visiblePageMs),15,fg));
-     times.addView(label("Завершение загрузки страницы: "+elapsedText(finishedPageMs),15,fg));
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Диагностика скорости",this::settings);l.setPadding(dp(16),dp(12),dp(16),dp(16));
+     Tab measured=current;boolean site=measured!=null&&!measured.url.isEmpty()&&!measured.homeRequested;
+     TextView summary=label(site?"Текущая вкладка · "+(measured.loadStarted>=0?"Загрузка…":"Последний переход"):"Домашняя страница",12,muted);summary.setPadding(dp(4),0,dp(4),dp(4));l.addView(summary);
+     LinearLayout times=settingsGroup(l,"Время загрузки");
+     diagnosticRow(times,"Подготовка первого кадра",elapsedText(firstLayoutMs),true);
+     diagnosticRow(times,"Первый видимый контент",site?elapsedText(measured.visiblePageMs):"—",true);
+     diagnosticRow(times,"Завершение загрузки",site?(measured.loadStarted>=0?"Загрузка…":elapsedText(measured.finishedPageMs)):"—",true);
      LinearLayout resources=settingsGroup(l,"Ресурсы");
      int live=0;for(Tab t:pages)if(t.web!=null)live++;
      Runtime runtime=Runtime.getRuntime();long heap=(runtime.totalMemory()-runtime.freeMemory())/1048576L;
-     resources.addView(label("Вкладки: "+pages.size()+" · WebView: "+live,15,fg));
-     resources.addView(label("Java heap: "+heap+" МБ",15,fg));
-     resources.addView(label("Остановки WebView: "+rendererStops,15,fg));
-     resources.addView(label("Профиль Eco: "+ecoProfileName(),15,fg));
-     resources.addView(label("Бюджет превью: "+previewLimit()+" · "+previewWidth()+" px",15,fg));
-     resources.addView(label("Освобождено фоновых WebView: "+ecoReleased,15,fg));
-     l.addView(label("Замеры текущего запуска. Скорость сайта зависит от сети; Java heap не включает всю память WebView. Адреса сайтов не записываются в диагностику.",12,muted));
-     action(l,"Обновить показатели",()->{d.dismiss();performanceSettings();});
-     action(l,"Готово",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
+     diagnosticRow(resources,"Вкладки / WebView",pages.size()+" / "+live,false);
+     diagnosticRow(resources,"Java-память",heap+" МБ",false);
+     diagnosticRow(resources,"Остановки WebView",Integer.toString(rendererStops),false);
+     diagnosticRow(resources,"Профиль Eco",ecoProfileName(),false);
+     diagnosticRow(resources,"Кэш превью",previewLimit()+" · "+previewWidth()+" px",false);
+     diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(ecoReleased),false);
+     TextView note=label("Время сайта измеряется от начала навигации WebView. Java-память не включает всю память движка. Данные не отправляются.",12,muted);note.setPadding(dp(4),dp(12),dp(4),dp(4));l.addView(note);
+     diagnosticButton(l,"Обновить показатели",true,()->{d.dismiss();performanceSettings();});
+     diagnosticButton(l,"Готово",false,d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
  }
  void settings(){
      Dialog d=new Dialog(this);

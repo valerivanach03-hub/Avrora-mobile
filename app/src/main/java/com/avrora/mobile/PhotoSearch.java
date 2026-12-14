@@ -1,6 +1,7 @@
 package com.avrora.mobile;
 
 import android.app.*;
+import android.content.DialogInterface;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.webkit.WebView;

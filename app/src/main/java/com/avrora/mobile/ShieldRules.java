@@ -48,18 +48,36 @@ final class ShieldRules {
         }catch(Exception e){return false;}
     }
     static boolean filterPage(String url){return !verificationPage(url);}
-    static boolean blockedRequest(String hostname,String path){
-        String h=host(hostname);
-        if(blockedHost(h))return true;
-        if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net")){
-            String p=path==null?"":path.toLowerCase(Locale.ROOT);
+    enum ResourcePolicy { ALLOW, BLOCK, YANDEX_PATH, YASTATIC_PATH }
+    private static final class HostDecision {
+        final String rawHost;final ResourcePolicy policy;
+        HostDecision(String rawHost,ResourcePolicy policy){this.rawHost=rawHost;this.policy=policy;}
+    }
+    // A one-entry cache per request worker avoids locks and unbounded retention.
+    // Only host classifications are cached; never cache a page exception or a URL.
+    private static final ThreadLocal<HostDecision> LAST_HOST=new ThreadLocal<>();
+    static ResourcePolicy resourcePolicy(String hostname){
+        if(hostname==null)return ResourcePolicy.ALLOW;
+        HostDecision previous=LAST_HOST.get();
+        if(previous!=null&&hostname.equals(previous.rawHost))return previous.policy;
+        String h=host(hostname);ResourcePolicy policy;
+        if(blockedHost(h))policy=ResourcePolicy.BLOCK;
+        else if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))policy=ResourcePolicy.YANDEX_PATH;
+        else if(matches(h,"yastatic.net"))policy=ResourcePolicy.YASTATIC_PATH;
+        else policy=ResourcePolicy.ALLOW;
+        LAST_HOST.set(new HostDecision(hostname,policy));
+        return policy;
+    }
+    static boolean blockedResource(ResourcePolicy policy,String path){
+        if(policy==ResourcePolicy.BLOCK)return true;
+        if(policy==ResourcePolicy.ALLOW)return false;
+        String p=path==null?"":path.toLowerCase(Locale.ROOT);
+        if(policy==ResourcePolicy.YANDEX_PATH)
             return p.startsWith("/ads/")||p.startsWith("/an/count")||p.startsWith("/an/rtb")||p.startsWith("/adfox/");
-        }
-        if(matches(h,"yastatic.net")){
-            String p=path==null?"":path.toLowerCase(Locale.ROOT);
-            return p.startsWith("/pcode/")||p.startsWith("/partner-code-bundles/")||p.startsWith("/s3/adv/")||p.startsWith("/s3/yandex-ad-network/")||p.startsWith("/s3/rtb/")||p.startsWith("/safeframe/")||p.startsWith("/s3/ads/");
-        }
-        return false;
+        return p.startsWith("/pcode/")||p.startsWith("/partner-code-bundles/")||p.startsWith("/s3/adv/")||p.startsWith("/s3/yandex-ad-network/")||p.startsWith("/s3/rtb/")||p.startsWith("/safeframe/")||p.startsWith("/s3/ads/");
+    }
+    static boolean blockedRequest(String hostname,String path){
+        return blockedResource(resourcePolicy(hostname),path);
     }
     static final String COSMETIC_CSS="ins.adsbygoogle,iframe[src*='doubleclick.net/'],iframe[src*='googlesyndication.com/'],[data-ad-client][data-ad-slot],div[id^='google_ads_iframe_'],div[id^='div-gpt-ad-'],[id^='yandex_rtb_'],[id^='yandex-rtb-'],[data-adfox-id],iframe[src*='yandexadexchange.net/'],iframe[src*='an.yandex.ru/'],iframe[src*='yandex.ru/ads/'],iframe[src*='yastatic.net/pcode/'],iframe[src*='adriver.ru/'],iframe[src*='adfox.ru/'],[id^='adfox_'],[id^='adfox-']{display:none!important;}";
 }

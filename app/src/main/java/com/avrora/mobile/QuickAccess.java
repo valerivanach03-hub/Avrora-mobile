@@ -71,6 +71,9 @@ final class QuickAccess {
         links.add(url);persist(links);if(parent!=null)parent.dismiss();show(catalog);
     }
     void message(String s){Toast.makeText(a,s,Toast.LENGTH_SHORT).show();}
+    private String iconKey(String url){
+        Preset p=preset(url);return p==null?"site:"+host(url):p.mark;
+    }
     Bitmap icon(String url){
         Preset p=preset(url);String h=host(url),key=p==null?"site:"+h:p.mark;
         Bitmap cached=icons.get(key);if(cached!=null)return cached;
@@ -100,13 +103,25 @@ final class QuickAccess {
     static void path(Canvas c,Paint p,int color,float[] coords){Path q=new Path();q.moveTo(coords[0],coords[1]);for(int i=2;i<coords.length;i+=2)q.lineTo(coords[i],coords[i+1]);q.close();p.setColor(color);c.drawPath(q,p);}
     static void stroke(Canvas c,Paint p,int color,float x,float y,float x2,float y2){p.setColor(color);p.setStrokeWidth(9);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,x2,y2,p);}
     static void letter(Canvas c,Paint p,String text,int color,float size){p.setColor(color);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);c.drawText(text,48,48-(p.ascent()+p.descent())/2,p);}
+    private final android.util.LruCache<String,String> encodedIcons=new android.util.LruCache<String,String>(128*1024){
+        @Override protected int sizeOf(String key,String data){return 2*(key.length()+data.length());}
+    };
+    private String encodedIcon(String url){
+        String key=iconKey(url),cached=encodedIcons.get(key);
+        if(cached!=null)return cached;
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        if(!icon(url).compress(Bitmap.CompressFormat.PNG,100,bytes))return "";
+        String data=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+        if(2L*(key.length()+data.length())<=encodedIcons.maxSize())encodedIcons.put(key,data);
+        return data;
+    }
     private String cachedHtml;
     private int cachedRevision;
-    void trimCache(){icons.evictAll();cachedHtml=null;}
+    void trimCache(){icons.evictAll();encodedIcons.evictAll();cachedHtml=null;}
     String html(){
         int rev=revision();if(cachedHtml!=null&&cachedRevision==rev)return cachedHtml;
-        StringBuilder out=new StringBuilder();for(String url:saved()){if(normalized(url)==null)continue;ByteArrayOutputStream bytes=new ByteArrayOutputStream();icon(url).compress(Bitmap.CompressFormat.PNG,100,bytes);
-            String data=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+        StringBuilder out=new StringBuilder();for(String url:saved()){if(normalized(url)==null)continue;
+            String data=encodedIcon(url);
             out.append("<a href='").append(a.esc(url)).append("'><span class='tile'><img alt='' src='data:image/png;base64,").append(data).append("'></span><span class='quick-name'>").append(a.esc(name(url))).append("</span></a>");
         }
         out.append("<a href='avrora://quick' aria-label='Управление быстрым доступом'><span class='tile add'>+</span><span class='quick-name'>Добавить</span></a>");cachedRevision=rev;return cachedHtml=out.toString();

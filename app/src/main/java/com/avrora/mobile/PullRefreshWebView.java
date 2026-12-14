@@ -19,6 +19,8 @@ final class PullRefreshWebView extends WebView {
     private int pointer=-1;
     private boolean candidate,dragging,aborted,armed;
     private TextView indicator;
+    private String checkedUrl;
+    private boolean checkedUrlAllowed;
 
     PullRefreshWebView(MainActivity activity){
         super(activity);a=activity;
@@ -28,10 +30,16 @@ final class PullRefreshWebView extends WebView {
     }
 
     private boolean eligible(){
-        return !a.destroying&&!a.stopped&&a.active==this&&a.current!=null
-            &&a.current.web==this&&!a.current.showingHome&&a.current.securityError.isEmpty()
-            &&a.secureUrl(getUrl())&&!ShieldRules.verificationPage(getUrl())&&getProgress()==100
-            &&getScrollY()<=0&&!canScrollVertically(-1);
+        if(a.destroying||a.stopped||a.active!=this||a.current==null
+            ||a.current.web!=this||a.current.showingHome||a.current.rendererLost||!a.current.securityError.isEmpty()
+            ||getScrollY()>0||getProgress()!=100||canScrollVertically(-1))return false;
+        String url=getUrl();
+        if(url==null)return false;
+        if(!url.equals(checkedUrl)){
+            checkedUrlAllowed=a.secureUrl(url)&&!ShieldRules.verificationPage(url);
+            checkedUrl=url;
+        }
+        return checkedUrlAllowed;
     }
 
     private void updateIndicator(float distance){
@@ -50,7 +58,8 @@ final class PullRefreshWebView extends WebView {
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             lp.topMargin=a.dp(10);frame.addView(t,lp);indicator=t;
         }
-        indicator.setText(ready?"↻  Отпустите для обновления":"↓  Потяните для обновления");
+        String text=ready?"↻  Отпустите для обновления":"↓  Потяните для обновления";
+        if(!text.contentEquals(indicator.getText()))indicator.setText(text);
         indicator.setTranslationY(Math.min(a.dp(32),Math.max(0,distance*.25f)));
         armed=ready;
     }

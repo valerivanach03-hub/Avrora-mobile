@@ -68,6 +68,18 @@ if __name__ == "__main__":
         create_tabs()
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
+        tap("Меню", "content-desc")
+        tap("История")
+        find_node("История пока пуста")
+        tap("Назад в предыдущий раздел", "content-desc")
+        tap("Закладки")
+        find_node("Нет сохранённых закладок")
+        tap("Назад в предыдущий раздел", "content-desc")
+        tap("Настройки")
+        find_node("Защита и производительность")
+        tap("Назад в предыдущий раздел", "content-desc")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        print("History, bookmarks and settings navigation passed")
     else:
         raise SystemExit("use create or verify")
     print("Tab UI check passed:", sys.argv[1])

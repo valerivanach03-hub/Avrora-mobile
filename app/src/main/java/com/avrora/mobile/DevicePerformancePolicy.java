@@ -14,6 +14,7 @@ final class DevicePerformancePolicy {
     }
     static int previewLimit(int tier){return tier==0?4:tier==1?8:12;}
     static int previewWidth(int tier){return tier==0?160:tier==1?200:240;}
+    static boolean shouldTrimHomes(int eligible,int tier){return eligible>(tier==0?0:1);}
     static long frameBudgetNs(float hz){
         if(Float.isNaN(hz)||Float.isInfinite(hz)||hz<=0)hz=60f;
         return Math.round(1000000000d/hz);

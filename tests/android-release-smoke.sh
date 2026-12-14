@@ -72,6 +72,7 @@ grep -Fq "versionName=$EXPECTED_NAME" build-smoke/installed-package.txt
 grep -Eq "versionCode=$EXPECTED_CODE([[:space:]]|$)" build-smoke/installed-package.txt
 echo "Installed update verified: $EXPECTED_NAME ($EXPECTED_CODE)"
 benchmark_ui current
+adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-before-tab-cycles.txt
 python3 tests/android-tabs-smoke.py verify
 check_alive
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-after-upgrade.txt
@@ -84,7 +85,8 @@ adb pull /sdcard/avrora-smoke.png build-smoke/upgrade.png
   echo 'Four additional background/foreground cycles passed without a detected process crash.'
   echo 'Upgrade from previous signed release preserved four tabs; closing one updated the list to three.'
   echo 'Identical three-cycle tab and settings navigation benchmark completed before and after upgrade.'
-  echo 'Memory dumps are snapshots, not proof of leak-free operation.'
+  echo 'Cache-only clearing and five repeated tab creation/destruction cycles completed.'
+  echo 'Memory dumps before and after the lifecycle workload are snapshots, not proof of leak-free operation.'
   echo 'Startup timings are emulator measurements, not physical-device benchmarks.'
   for label in cold-start resume process-restart reinstall cycle-{1..4} previous-release upgrade; do
     echo

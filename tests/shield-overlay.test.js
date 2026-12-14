@@ -114,3 +114,30 @@ console.log("Shield overlay classifier smoke tests passed");
    win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);
    console.log("Shield scheduler smoke tests passed");
  }
+
+
+ // A removed web component must not remain retained by the MutationObserver.
+ {
+   let id=0, disconnects=0;
+   const pending=new Map(), observed=new Set(), listeners=new Map();
+   const host={isConnected:true},shadow={host,querySelectorAll:()=>[]};
+   const component={shadowRoot:shadow,childElementCount:0,textContent:""};
+   const doc={hidden:false,body:{},documentElement:{},elementFromPoint:()=>null,
+     querySelectorAll:selector=>selector==="*"&&host.isConnected?[component]:[],
+     addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
+   const win={addEventListener:()=>{},removeEventListener:()=>{}};
+   const ctx={URL,document:doc,window:win,innerWidth:400,innerHeight:800,
+     location:{hostname:"rutube.ru",pathname:"/"},
+     setTimeout:fn=>{const key=++id;pending.set(key,fn);return key;},clearTimeout:key=>pending.delete(key),
+     setInterval:()=>1,clearInterval:()=>{},
+     MutationObserver:class{observe(target){observed.add(target);}disconnect(){disconnects++;observed.clear();}}};
+   const scheduler=vm.runInNewContext(fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8"),ctx);
+   const run=()=>{const [key,fn]=pending.entries().next().value;pending.delete(key);fn();};
+   scheduler.applyFilter(true,false);run();
+   assert.equal(observed.has(shadow),true);
+   host.isConnected=false;win.__avroraOverlayFilter.scan();run();
+   assert.equal(observed.has(shadow),false);assert.equal(observed.has(doc.documentElement),true);
+   assert.equal(disconnects,1);
+   win.__avroraOverlayFilter.stop();assert.equal(observed.size,0);
+   console.log("Shield detached root cleanup test passed");
+ }

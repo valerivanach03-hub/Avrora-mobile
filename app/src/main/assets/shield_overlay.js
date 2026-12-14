@@ -90,7 +90,13 @@
   }
   function alicePromo(text){
     const t=String(text||"").replace(/\s+/g," ").trim();
-    return t.length<=550&&/Алиса\s*[,!]/i.test(t)&&/новый\s+режим/i.test(t)&&/действуй/i.test(t)&&/подробнее/i.test(t);
+    if(t.length>550)return false;
+    const action=/Алиса\s*[,!]/i.test(t)&&/новый\s+режим/i.test(t)&&/действуй/i.test(t)&&/подробнее/i.test(t);
+    const explain=/Алиса\s*(?:AI|АИ)?\s+объяснит\s+тем[уы]/i.test(t)&&/нейросеть\s+расскажет/i.test(t)&&/попробовать/i.test(t);
+    return action||explain;
+  }
+  function aliceFloatingPromo(text,rect,width,height,topHit,positioned,containsContent){
+    return !containsContent&&(topHit||positioned)&&promoCard(rect,width,height)&&alicePromo(text);
   }
   function adGrid(text,standalone){
     const t=String(text||"").slice(0,6000);
@@ -160,7 +166,7 @@
       const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
       const text=(el.innerText||"").trim();
       const standalone=hasLabel(el);
-      if(promo&&topHit&&alicePromo(text)&&!el.querySelector('form,input,textarea,video,audio'))return true;
+      if(mode==="search"&&aliceFloatingPromo(text,rect,innerWidth,innerHeight,topHit,positioned,!!el.querySelector('form,input,textarea,video,audio,.serp-item,.Organic')))return true;
       if(mode==="music"&&full&&topHit&&adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;
       if((full||bottom)&&frameAd(el)&&(positioned||topHit))return true;
       if(!positioned||(!full&&!bottom))return false;
@@ -234,5 +240,5 @@
     }};
     queue();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo};
 })()

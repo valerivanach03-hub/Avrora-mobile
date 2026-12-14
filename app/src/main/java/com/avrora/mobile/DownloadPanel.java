@@ -1,0 +1,157 @@
+package com.avrora.mobile;
+
+import android.app.*;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.webkit.URLUtil;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+
+final class DownloadPanel {
+    private final MainActivity a;
+    private final DownloadManager manager;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private Dialog dialog;
+    private LinearLayout list;
+    private TextView summary;
+    private String lastSnapshot=null;
+    private boolean querying;
+    private int generation;
+    private final Runnable tick=()->refresh();
+    DownloadPanel(MainActivity activity){a=activity;manager=(DownloadManager)a.getSystemService(Context.DOWNLOAD_SERVICE);}
+    private boolean alive(){return !a.isFinishing()&&!a.isDestroyed()&&!a.destroying;}
+    private void toast(String message){if(alive())Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
+    private boolean valid(String url){try{java.net.URI u=new java.net.URI(url);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&url.length()<=16384;}catch(Exception ex){return false;}}
+    private String size(long n){if(n<0)return "Неизвестный размер";if(n==0)return "0 Б";if(n>=1073741824L)return String.format(Locale.getDefault(),"%.1f ГБ",n/1073741824.0);if(n>=1048576)return String.format(Locale.getDefault(),"%.1f МБ",n/1048576.0);if(n>=1024)return String.format(Locale.getDefault(),"%.0f КБ",n/1024.0);return n+" Б";}
+    private String safeName(String name){
+        if(name==null)name="download";name=name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}\\p{Cf}]","_").trim();
+        while(name.startsWith("."))name=name.substring(1);
+        if(name.isEmpty())name="download";
+        if(name.length()>120){int dot=name.lastIndexOf('.');String ext=dot>0&&name.length()-dot<=12?name.substring(dot):"";name=name.substring(0,120-ext.length())+ext;}
+        return name;
+    }
+    void offer(String url,String agent,String disposition,String mime,long length){
+        if(!alive())return;
+        if(!valid(url)){toast("Поддерживаются прямые HTTPS-ссылки на файлы.");return;}
+        if(manager==null){toast("Системная служба загрузок недоступна.");return;}
+        String name=safeName(URLUtil.guessFileName(url,disposition,mime));
+        String host=Uri.parse(url).getHost();
+        new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Скачать файл?").setMessage(name+"\n"+size(length)+"\nИсточник: "+host+"\nФайл будет загружен системой Android.")
+        .setNegativeButton("Отмена",null).setPositiveButton("Скачать",(x,y)->enqueue(url,agent,name)).show();
+    }
+    private void enqueue(String url,String agent,String name){
+        if(!valid(url))return;
+        try{
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));
+            request.setTitle(name);request.setDescription("AVRORA · Загрузка файла");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setAllowedOverMetered(true);request.setAllowedOverRoaming(false);
+            if(agent!=null&&agent.length()<1024&&!agent.contains("\r")&&!agent.contains("\n"))request.addRequestHeader("User-Agent",agent);
+            // Do not forward WebView cookies or credentials to an external downloader.
+            String suffix="-"+UUID.randomUUID().toString().substring(0,8);int dot=name.lastIndexOf('.');
+            String unique=dot>0?name.substring(0,dot)+suffix+name.substring(dot):name+suffix;
+            if(Build.VERSION.SDK_INT>=29)request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"AVRORA/"+unique);
+            else request.setDestinationInExternalFilesDir(a,Environment.DIRECTORY_DOWNLOADS,unique);
+            manager.enqueue(request);toast("Загрузка началась");show();
+        }catch(Exception e){toast("Не удалось начать загрузку. Проверьте свободное место и доступность службы Android.");}
+    }
+    static final class Entry {
+        long id,bytes,total;int status,reason;String title;
+        boolean active(){return status==DownloadManager.STATUS_PENDING||status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PAUSED;}
+        boolean complete(){return status==DownloadManager.STATUS_SUCCESSFUL;}
+        String signature(){return id+":"+status+":"+bytes+":"+total+":"+reason+":"+title;}
+    }
+    private ArrayList<Entry> entries(){
+        ArrayList<Entry> data=new ArrayList<>();
+        if(manager==null)return data;
+        try(Cursor c=manager.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_PENDING|DownloadManager.STATUS_RUNNING|DownloadManager.STATUS_PAUSED|DownloadManager.STATUS_SUCCESSFUL|DownloadManager.STATUS_FAILED))){
+            if(c==null)return data;
+            int id=c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID),title=c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE),status=c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS),reason=c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON),bytes=c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),total=c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
+            while(c.moveToNext()){Entry e=new Entry();e.id=c.getLong(id);e.title=c.getString(title);e.status=c.getInt(status);e.reason=c.getInt(reason);e.bytes=c.getLong(bytes);e.total=c.getLong(total);data.add(e);}
+        }
+        data.sort((x,y)->Long.compare(y.id,x.id));return data;
+    }
+    void show(){
+        if(!alive())return;if(dialog!=null&&dialog.isShowing()){refresh();return;}
+        Dialog d=new Dialog(a);dialog=d;generation++;lastSnapshot=null;
+        LinearLayout outer=a.sheet(d,"Загрузки",a::menu);
+        summary=a.label("Получаем список файлов…",13,a.muted);summary.setPadding(0,a.dp(2),0,a.dp(12));outer.addView(summary);
+        list=new LinearLayout(a);list.setOrientation(1);outer.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        a.action(outer,"Закрыть",d::dismiss);
+        d.setOnDismissListener(x->{if(dialog==d){dialog=null;list=null;summary=null;generation++;handler.removeCallbacks(tick);}});
+        d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+        refresh();
+    }
+    private void refresh(){
+        handler.removeCallbacks(tick);if(dialog==null||!dialog.isShowing()||!alive())return;
+        if(querying){handler.postDelayed(tick,1000);return;}
+        querying=true;final int gen=generation;
+        new Thread(()->{
+            ArrayList<Entry> data=null;try{data=entries();}catch(Exception ignored){}
+            final ArrayList<Entry> snapshot=data;
+            handler.post(()->{querying=false;if(gen!=generation||dialog==null||!dialog.isShowing()||!alive())return;
+                if(snapshot==null){summary.setText("Не удалось получить список загрузок");}
+                else render(snapshot);
+                handler.postDelayed(tick,1000);
+            });
+        },"avrora-download-list").start();
+    }
+    private String status(Entry e){
+        switch(e.status){
+            case DownloadManager.STATUS_PENDING:return "В очереди";
+            case DownloadManager.STATUS_RUNNING:return "Скачивается";
+            case DownloadManager.STATUS_PAUSED:return "Ожидает сети или возобновления";
+            case DownloadManager.STATUS_SUCCESSFUL:return "Готово";
+            case DownloadManager.STATUS_FAILED:return e.reason==DownloadManager.ERROR_INSUFFICIENT_SPACE?"Недостаточно места":"Ошибка загрузки";
+            default:return "Неизвестный статус";
+        }
+    }
+    private GradientDrawable border(int color,int radius,int stroke){GradientDrawable b=a.rounded(color,radius);b.setStroke(a.dp(1),stroke);return b;}
+    private void render(ArrayList<Entry> data){
+        if(list==null)return;StringBuilder signature=new StringBuilder();int running=0,done=0;
+        for(Entry e:data){signature.append(e.signature()).append('\n');if(e.active())running++;if(e.complete())done++;}
+        if(signature.toString().equals(lastSnapshot))return;lastSnapshot=signature.toString();
+        summary.setText("Активных: "+running+"  ·  Готовых: "+done+"  ·  Всего: "+data.size());
+        list.removeAllViews();
+        if(data.isEmpty()){TextView empty=a.label("Пока нет загрузок",16,a.muted);empty.setGravity(Gravity.CENTER);empty.setPadding(0,a.dp(32),0,a.dp(32));list.addView(empty);return;}
+        for(Entry e:data)row(e);
+    }
+    private void row(Entry e){
+        LinearLayout card=new LinearLayout(a);card.setOrientation(1);card.setPadding(a.dp(12),a.dp(10),a.dp(10),a.dp(10));card.setBackground(border(a.bg,16,a.line));
+        LinearLayout header=a.row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView glyph=new ImageView(a);glyph.setImageDrawable(a.new Glyph("download"));glyph.setBackground(border(a.panel,12,a.line));header.addView(glyph,new LinearLayout.LayoutParams(a.dp(42),a.dp(42)));
+        LinearLayout info=new LinearLayout(a);info.setOrientation(1);info.setPadding(a.dp(10),0,a.dp(6),0);
+        TextView title=a.label(e.title==null?"Файл":e.title,15,a.fg);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(title);
+        TextView state=a.label(status(e),12,e.status==DownloadManager.STATUS_FAILED?0xffffa4a4:e.complete()?a.teal:a.muted);info.addView(state);
+        header.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        Button remove=a.button("×",()->confirmRemove(e));remove.setTextSize(21);remove.setContentDescription(e.active()?"Отменить загрузку":"Удалить файл из загрузок");header.addView(remove,new LinearLayout.LayoutParams(a.dp(44),a.dp(44)));card.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        if(e.active()){
+            ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(ColorStateList.valueOf(a.teal));bar.setProgressBackgroundTintList(ColorStateList.valueOf(a.line));bar.setMax(100);
+            int pct=e.total>0?(int)Math.min(100,e.bytes*100.0/e.total):0;bar.setIndeterminate(e.total<=0);if(e.total>0)bar.setProgress(pct);
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,a.dp(6));bp.topMargin=a.dp(10);card.addView(bar,bp);
+            TextView amount=a.label(size(e.bytes)+(e.total>0?" / "+size(e.total)+" · "+pct+"%":""),12,a.muted);amount.setPadding(0,a.dp(6),0,0);card.addView(amount);
+        }else if(e.complete()){
+            Button open=a.button("Открыть файл · "+size(e.total>=0?e.total:e.bytes),()->open(e));open.setTextSize(14);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,a.dp(42));op.topMargin=a.dp(8);card.addView(open,op);
+        }
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=a.dp(8);list.addView(card,lp);
+    }
+    private void open(Entry e){
+        try{Uri uri=manager.getUriForDownloadedFile(e.id);if(uri==null)throw new IllegalStateException();String mime=manager.getMimeTypeForDownloadedFile(e.id);
+            Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,mime==null?"*/*":mime);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Файл",uri));a.startActivity(i);
+        }catch(Exception ex){toast("Не удалось открыть файл. Возможно, он удалён или нет подходящего приложения.");}
+    }
+    private void confirmRemove(Entry e){
+        if(!alive())return;
+        new AlertDialog.Builder(a,a.dialogTheme()).setTitle(e.active()?"Отменить загрузку?":"Удалить загрузку?")
+        .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
+        .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
+    }
+    void close(){handler.removeCallbacks(tick);generation++;if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+}

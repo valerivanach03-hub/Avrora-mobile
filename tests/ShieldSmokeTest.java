@@ -32,6 +32,10 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/home/fonts/font.woff2"),false,"ordinary CDN allowed");
         expect(ShieldRules.blockedRequest("yandex.ru.example.org","/ads/system/context.js"),false,"domain boundary");
         expect(ShieldRules.blockedRequest("zaycev.net","/music/"),false,"site content allowed");
+        expect(ShieldRules.blockedRequest("adserver.adriver.ru","/cgi-bin/erle.cgi"),true,"AdRiver");
+        expect(ShieldRules.blockedRequest("ads.vk.com","/"),true,"VK ads");
+        expect(ShieldRules.blockedRequest("vk.com","/feed"),false,"VK normal content");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/ads/file.js"),true,"ad CDN path");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

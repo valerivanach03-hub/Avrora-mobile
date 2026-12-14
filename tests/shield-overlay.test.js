@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),vm=require("node:vm");
+const filter=vm.runInNewContext(fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8"));
+assert.equal(filter.adText("РЕКЛАМА\nСкачайте Яндекс Браузер",false,false),true);
+assert.equal(filter.adText("РЕКЛАМА\nERID: abc123",false,false),true);
+assert.equal(filter.adText("РЕКЛАМА",true,true),true);
+assert.equal(filter.adText("РЕКЛАМА",false,true),false);
+assert.equal(filter.adText("Скачать музыку",true,false),false);
+assert.equal(filter.adText("Войти в аккаунт",true,false),false);
+assert.equal(filter.adText("Статья про рекламу в интернете",true,false),false);
+assert.equal(filter.adText("Скачать Яндекс Браузер",false,false),false);
+assert.equal(filter.covers({left:0,top:0,right:400,bottom:750},400,800),true);
+assert.equal(filter.covers({left:0,top:700,right:400,bottom:800},400,800),false);
+assert.equal(filter.covers({left:450,top:0,right:850,bottom:800},400,800),false);
+console.log("Shield overlay classifier smoke tests passed");

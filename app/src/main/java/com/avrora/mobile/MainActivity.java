@@ -566,11 +566,19 @@ public class MainActivity extends Activity {
  private String cachedHomeHtml,homeWallCss,homeTiles;
  private int homePalette;
  private void clearHomeHtml(){cachedHomeHtml=null;homeWallCss=null;homeTiles=null;}
+ private String homeVersionLabel;
+ private String installedVersionLabel(){
+     if(homeVersionLabel==null){
+         try{homeVersionLabel=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+         if(homeVersionLabel==null)homeVersionLabel="";
+     }
+     return homeVersionLabel;
+ }
  private String homeHtml(){
      String wallCss=wallpaperCss(),tiles=shortcuts();
      if(cachedHomeHtml!=null&&homePalette==bg&&wallCss.equals(homeWallCss)&&tiles.equals(homeTiles))return cachedHomeHtml;
      String logo64=logoData();
-     String html="<html><meta name='viewport' content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}body{margin:0;background:"+css(bg)+";color:"+css(fg)+";font-family:sans-serif;text-align:center;"+wallCss+"}.hero{padding:12vh 18px 80px}.hero>img{width:88px;height:88px;object-fit:contain;border-radius:22px}h1{font-size:30px;letter-spacing:7px;margin:22px 0 8px;color:"+css(accentText())+"}p{font-size:13px;color:"+css(muted)+";line-height:1.6}.tag{color:"+css(accentText())+";font-size:12px;letter-spacing:2px}.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;margin:26px auto;max-width:340px}.links a{min-width:0;text-decoration:none;color:"+css(fg)+";font-size:11px;line-height:1.35}.tile{display:grid;place-items:center;margin:0 auto 7px;width:48px;height:48px;background:"+css(panel)+";border:1px solid "+css(line)+";border-radius:15px;overflow:hidden;color:"+css(accentText())+";font-size:28px}.tile img{display:block;width:46px;height:46px;border-radius:13px}.quick-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tile.add{background:"+(amoled()?"rgba(8,13,15,.62)":"rgba(20,33,43,.62)")+";border:1px dashed rgba(85,214,213,.65)}.foot{font-size:10px;letter-spacing:3px;color:"+css(muted)+";margin-top:30px}</style><body><div class='hero'><img src='data:image/png;base64,"+logo64+"'><h1>AVRORA</h1><div class='tag'>ULTRALIGHT MOBILE</div><p>Минимализм. Скорость. Комфорт.</p><div class='links'>"+tiles+"</div><div class='foot'>AVRORA · 1.0.12</div></div></body></html>";
+     String html="<html><meta name='viewport' content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}body{margin:0;background:"+css(bg)+";color:"+css(fg)+";font-family:sans-serif;text-align:center;"+wallCss+"}.hero{padding:12vh 18px 80px}.hero>img{width:88px;height:88px;object-fit:contain;border-radius:22px}h1{font-size:30px;letter-spacing:7px;margin:22px 0 8px;color:"+css(accentText())+"}p{font-size:13px;color:"+css(muted)+";line-height:1.6}.tag{color:"+css(accentText())+";font-size:12px;letter-spacing:2px}.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;margin:26px auto;max-width:340px}.links a{min-width:0;text-decoration:none;color:"+css(fg)+";font-size:11px;line-height:1.35}.tile{display:grid;place-items:center;margin:0 auto 7px;width:48px;height:48px;background:"+css(panel)+";border:1px solid "+css(line)+";border-radius:15px;overflow:hidden;color:"+css(accentText())+";font-size:28px}.tile img{display:block;width:46px;height:46px;border-radius:13px}.quick-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tile.add{background:"+(amoled()?"rgba(8,13,15,.62)":"rgba(20,33,43,.62)")+";border:1px dashed rgba(85,214,213,.65)}.foot{font-size:10px;letter-spacing:3px;color:"+css(muted)+";margin-top:30px}</style><body><div class='hero'><img src='data:image/png;base64,"+logo64+"'><h1>AVRORA</h1><div class='tag'>ULTRALIGHT MOBILE</div><p>Минимализм. Скорость. Комфорт.</p><div class='links'>"+tiles+"</div><div class='foot'>AVRORA · "+esc(installedVersionLabel())+"</div></div></body></html>";
      // Cache one generated page only; large custom wallpapers must not pin
      // another multi-megabyte string in memory.
      if(html.length()<=262144){cachedHomeHtml=html;homePalette=bg;homeWallCss=wallCss;homeTiles=tiles;}
@@ -862,10 +870,28 @@ public class MainActivity extends Activity {
  }
  int aTabSheetHeight(){int h=root!=null&&root.getHeight()>0?root.getHeight():getResources().getDisplayMetrics().heightPixels;return Math.max(dp(240),(int)(h*.83f));}
  void menuAction(LinearLayout l,String text,String icon,Runnable run){Button v=button(text,run);v.setTextSize(16);v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);Glyph glyph=new Glyph(icon);glyph.setBounds(0,0,dp(26),dp(26));v.setCompoundDrawablesRelative(glyph,null,null,null);v.setCompoundDrawablePadding(dp(16));v.setPadding(dp(10),0,dp(12),0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.bottomMargin=dp(4);l.addView(v,lp);}
+ // The HTTP resource cache belongs to the entire application, not to a tab.
+ private boolean clearResourceCache(){
+     WebView web=active;
+     if(web==null)for(Tab t:pages)if(t.web!=null){web=t.web;break;}
+     if(web==null)return false;
+     web.clearCache(true);
+     return true;
+ }
  void clearDataMenu(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Очистить данные",this::menu);
-     TextView note=label("Удалить историю, cookies и кэш? Это может привести к выходу из аккаунтов на сайтах.",15,fg);note.setPadding(dp(8),dp(8),dp(8),dp(16));l.addView(note);
-     Button remove=button("Удалить",()->{android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");removeOrphanTitles(edit,Collections.emptyList(),items("bookmarks"));edit.apply();historyItems=null;CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();for(Tab t:pages){t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";t.resetNativeBack=false;if(t.web!=null){t.web.clearCache(true);t.web.clearHistory();}}saveSession();previews.evictAll();d.dismiss();Toast.makeText(this,"Данные очищены",Toast.LENGTH_SHORT).show();});remove.setTextSize(16);remove.setTextColor(0xffffb4b4);l.addView(remove,new LinearLayout.LayoutParams(-1,dp(48)));
+     TextView note=label("Можно очистить только кэш или удалить историю, cookies и кэш. Полная очистка может привести к выходу из аккаунтов.",15,fg);note.setPadding(dp(8),dp(8),dp(8),dp(16));l.addView(note);
+     action(l,"Очистить только кэш",()->{
+         if(!clearResourceCache()){Toast.makeText(this,"Кэш недоступен. Откройте вкладку.",Toast.LENGTH_SHORT).show();return;}
+         d.dismiss();Toast.makeText(this,"Кэш очищен. История и аккаунты сохранены.",Toast.LENGTH_SHORT).show();
+     });
+     Button remove=button("Удалить все данные",()->{
+         android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");removeOrphanTitles(edit,Collections.emptyList(),items("bookmarks"));edit.apply();historyItems=null;
+         CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();
+         clearResourceCache();
+         for(Tab t:pages){t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";t.resetNativeBack=false;if(t.web!=null)t.web.clearHistory();}
+         saveSession();previews.evictAll();d.dismiss();Toast.makeText(this,"Данные очищены",Toast.LENGTH_SHORT).show();
+     });remove.setTextSize(16);remove.setTextColor(0xffffb4b4);l.addView(remove,new LinearLayout.LayoutParams(-1,dp(48)));
      action(l,"Отмена",()->{d.dismiss();menu();});d.show();d.getWindow().setLayout(-1,-2);
  }
  private static final String[] MENU_NAMES={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};

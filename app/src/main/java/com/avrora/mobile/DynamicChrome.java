@@ -46,7 +46,8 @@ final class DynamicChrome {
         overlay.addView(bottom,bottomParams);
         FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-1,a.dp(2),Gravity.TOP);
         pp.topMargin=topHeight;overlay.addView(progress,pp);
-        top.setElevation(a.dp(4));bottom.setElevation(a.dp(4));progress.setElevation(a.dp(5));
+        // Child drawing order keeps chrome above the page without an outer shadow.
+        top.setElevation(0f);bottom.setElevation(0f);progress.setElevation(0f);
         setReserved(true);
         accessibility=(AccessibilityManager)a.getSystemService(Context.ACCESSIBILITY_SERVICE);
         handle=a.button("⌃",this::showAnimated);

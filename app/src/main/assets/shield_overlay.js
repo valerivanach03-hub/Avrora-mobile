@@ -53,11 +53,11 @@
     return w>=width*.60&&h>=height*.12&&h<=height*.58&&rect.bottom>=height*.68&&rect.top>=height*.25;
   }
   function applyFilter(enabled,siteSpecific){
+    const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
-    if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&typeof old.scan==="function"){old.scan();return;}
+    if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&old.mode===mode&&typeof old.scan==="function"){old.scan();return;}
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
-    const mode=siteMode(location.hostname,location.pathname);
     const hidden=new Map(),observedRoots=new Set();
     let dead=false, timer=0, observer;
     function rememberHide(el){
@@ -131,7 +131,7 @@
       // Start from what is actually covering the screen, including overlays
       // whose class name is randomized or whose HTML already existed.
       for(const x of [.15,.5,.85])for(const y of [.08,.25,.5,.75,.88,.96]){
-        const el=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,innerWidth*x)),Math.max(0,Math.min(innerHeight-1,innerHeight*y)));
+        let el=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,innerWidth*x)),Math.max(0,Math.min(innerHeight-1,innerHeight*y)));
         if(el){
           for(let depth=0;depth<4&&el.shadowRoot&&typeof el.shadowRoot.elementFromPoint==="function";depth++){
             const inner=el.shadowRoot.elementFromPoint(innerWidth*x,innerHeight*y);
@@ -171,7 +171,7 @@
     document.addEventListener("visibilitychange",queue);
     document.addEventListener("scroll",queue,{capture:true,passive:true});
     window.addEventListener("resize",queue);
-    window[KEY]={enabled,siteSpecific,scan:queue,stop:function(){
+    window[KEY]={enabled,siteSpecific,mode,scan:queue,stop:function(){
       dead=true;observer.disconnect();clearTimeout(timer);clearInterval(interval);
       document.removeEventListener("visibilitychange",queue);document.removeEventListener("scroll",queue,true);window.removeEventListener("resize",queue);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}

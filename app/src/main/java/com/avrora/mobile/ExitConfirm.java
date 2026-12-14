@@ -70,7 +70,7 @@ final class ExitConfirm {
         Button cancel=a.button("Отмена",d::dismiss);cancel.setTextSize(15);cancel.setTextColor(0xff9edbda);
         cancel.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),surface(a,new int[]{Color.TRANSPARENT,Color.TRANSPARENT},14,0),null));
         actions.addView(cancel,new LinearLayout.LayoutParams(0,a.dp(48),1));
-        Button yes=a.button("Выйти",()->{});yes.setTextSize(16);yes.setTypeface(Typeface.DEFAULT,Typeface.BOLD);yes.setTextColor(Color.WHITE);
+        Button yes=a.button("Выйти",()->{});yes.setTextSize(16);yes.setTypeface(Typeface.DEFAULT,Typeface.BOLD);yes.setTextColor(a.fg);
         yes.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4470fff4),surface(a,new int[]{0xff247f81,0xff0b343a,0xff19686c},15,0xff65f8ef),null));
         yes.setElevation(a.dp(3));
         if(android.os.Build.VERSION.SDK_INT>=28){yes.setOutlineAmbientShadowColor(a.teal);yes.setOutlineSpotShadowColor(a.teal);}

@@ -71,6 +71,14 @@ public class ShieldSmokeTest {
         expect(ChromeScrollPolicy.adaptiveDecision(false,0,-42,30,36,24,72)==ChromeScrollPolicy.HIDE,true,"regular scrolling retained");
         expect(ChromeScrollPolicy.adaptiveDecision(true,0,45,0,36,24,72)==ChromeScrollPolicy.SHOW,true,"reveal nested site");
         expect(ChromeScrollPolicy.adaptiveDecision(false,0,90,0,36,24,72)==ChromeScrollPolicy.NONE,true,"no hide on pull down");
+        expect(ShieldRules.verificationPage("https://yandex.ru/showcaptcha?example=1"),true,"manual Yandex verification");
+        expect(ShieldRules.verificationPage("https://www.yandex.com/showcaptcha"),true,"verification alternate host");
+        expect(ShieldRules.filterPage("https://yandex.ru/search/?text=cat"),true,"normal search keeps filter");
+        expect(ShieldRules.filterPage("https://yandex.ru/showcaptcha"),false,"verification compatibility");
+        expect(ShieldRules.verificationPage("https://yandex.ru.example.org/showcaptcha"),false,"verification host boundary");
+        expect(ShieldRules.verificationPage("https://yandex.ru/showcaptcha-other"),false,"verification path boundary");
+        expect(ShieldRules.verificationPage("http://yandex.ru/showcaptcha"),false,"verification requires HTTPS");
+        expect(ShieldRules.verificationPage("https://yandex.ru:444/showcaptcha"),false,"verification port boundary");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

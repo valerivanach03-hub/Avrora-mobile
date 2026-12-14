@@ -30,7 +30,7 @@ final class PullRefreshWebView extends WebView {
     private boolean eligible(){
         return !a.destroying&&!a.stopped&&a.active==this&&a.current!=null
             &&a.current.web==this&&!a.current.showingHome&&a.current.securityError.isEmpty()
-            &&a.secureUrl(getUrl())&&getProgress()==100
+            &&a.secureUrl(getUrl())&&!ShieldRules.verificationPage(getUrl())&&getProgress()==100
             &&getScrollY()<=0&&!canScrollVertically(-1);
     }
 

@@ -173,6 +173,9 @@
   function playingVideo(el){
     return !!el&&el.tagName==="VIDEO"&&el.isConnected&&el.paused===false&&!el.ended;
   }
+  function playingAudio(el){
+    return !!el&&el.tagName==="AUDIO"&&el.isConnected&&el.paused===false&&!el.ended;
+  }
   function applyFilter(enabled,siteSpecific,background=false){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
@@ -181,23 +184,37 @@
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
     let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer, pendingFull=false, nativeBackground=!!background;
-    let activeVideo=null,lastFullScan=-Infinity;
-    const VIDEO_FULL_SCAN_GAP=600;
-    function videoDelay(){
-      if(!playingVideo(activeVideo)){activeVideo=null;return 0;}
-      return Math.max(0,VIDEO_FULL_SCAN_GAP-(Date.now()-lastFullScan));
+    let activeVideo=null,activeAudio=null,lastFullScan=-Infinity;
+    const VIDEO_FULL_SCAN_GAP=600,AUDIO_FULL_SCAN_GAP=450;
+    function mediaDelay(){
+      if(!playingVideo(activeVideo))activeVideo=null;
+      if(!playingAudio(activeAudio))activeAudio=null;
+      // Preserve the video budget when both types of media are playing.
+      const gap=activeVideo?VIDEO_FULL_SCAN_GAP:activeAudio?AUDIO_FULL_SCAN_GAP:0;
+      return gap?Math.max(0,gap-(Date.now()-lastFullScan)):0;
     }
     function mediaChanged(event){
       if(dead||document.hidden||nativeBackground)return;
       const el=event.target;
       if(playingVideo(el))activeVideo=el;
-      else if(activeVideo===el){activeVideo=null;queue();}
+      else if(playingAudio(el))activeAudio=el;
+      else if(activeVideo===el||activeAudio===el){
+        if(activeVideo===el)activeVideo=null;
+        if(activeAudio===el)activeAudio=null;
+        queue();
+      }
     }
-    function discoverVideo(){
-      if(playingVideo(activeVideo))return;
-      activeVideo=null;
-      const videos=document.querySelectorAll("video");
-      for(let i=0;i<Math.min(videos.length,12);i++)if(playingVideo(videos[i])){activeVideo=videos[i];break;}
+    function discoverMedia(){
+      if(!playingVideo(activeVideo)){
+        activeVideo=null;
+        const videos=document.querySelectorAll("video");
+        for(let i=0;i<Math.min(videos.length,12);i++)if(playingVideo(videos[i])){activeVideo=videos[i];break;}
+      }
+      if(!playingAudio(activeAudio)){
+        activeAudio=null;
+        const audio=document.querySelectorAll("audio");
+        for(let i=0;i<Math.min(audio.length,12);i++)if(playingAudio(audio[i])){activeAudio=audio[i];break;}
+      }
     }
     function rememberHide(el){
       if(hidden.has(el)){
@@ -328,9 +345,9 @@
       const full=pendingFull;
       // A previously queued scroll timer may have been promoted to a full
       // scan by player mutations. Respect the same minimum gap in that case.
-      if(full){const wait=videoDelay();if(wait>0){schedule(wait,true);return;}}
+      if(full){const wait=mediaDelay();if(wait>0){schedule(wait,true);return;}}
       pendingFull=false;
-      if(full){lastFullScan=Date.now();discoverVideo();pruneObservedRoots();}
+      if(full){lastFullScan=Date.now();discoverMedia();pruneObservedRoots();}
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
@@ -392,7 +409,7 @@
     function schedule(delay,full){
       if(dead||document.hidden||nativeBackground)return;
       pendingFull=pendingFull||full;
-      if(pendingFull)delay=Math.max(delay,videoDelay());
+      if(pendingFull)delay=Math.max(delay,mediaDelay());
       const due=Date.now()+delay;
       // A mutation can advance a pending scroll scan; continuous events
       // cannot postpone an already scheduled scan indefinitely.
@@ -406,7 +423,7 @@
       clearTimeout(timer);timer=0;timerDue=0;pendingFull=false;
       if(interval){clearInterval(interval);interval=0;}
       if(observing){observer.disconnect();observing=false;}
-      observedRoots.clear();activeVideo=null;lastFullScan=-Infinity;
+      observedRoots.clear();activeVideo=activeAudio=null;lastFullScan=-Infinity;
     }
     function resume(){
       if(dead||document.hidden||nativeBackground)return;
@@ -439,5 +456,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio};
 })()

@@ -395,11 +395,64 @@ public class MainActivity extends Activity {
      action(l,"Отмена",()->{d.dismiss();menu();});d.show();d.getWindow().setLayout(-1,-2);
  }
  void menu(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"AVRORA · Меню");String[] names={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};String[] icons={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit"};for(int i=0;i<names.length;i++){final int k=i;menuAction(l,names[i],icons[i],()->{d.dismiss();switch(k){case 0:retrySecurityPage();break;case 1:save("bookmarks",active.getUrl());break;case 2:showList("bookmarks","Закладки");break;case 3:showList("history","История");break;case 4:downloads().show();break;case 5:settings();break;case 6:clearDataMenu();break;case 7:confirmExit();break;}});}d.show();d.getWindow().setLayout(-1,-2);}
+ private View themePreview(boolean black,android.graphics.Bitmap photo){
+     View preview=new View(this){
+         final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.FILTER_BITMAP_FLAG);
+         void rect(android.graphics.Canvas c,float x,float y,float w,float h,float r,int color){paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(color);c.drawRoundRect(x,y,x+w,y+h,r,r,paint);}
+         void outline(android.graphics.Canvas c,float x,float y,float w,float h,float r,int color){paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(1f);paint.setColor(color);c.drawRoundRect(x,y,x+w,y+h,r,r,paint);paint.setStyle(android.graphics.Paint.Style.FILL);}
+         @Override protected void onDraw(android.graphics.Canvas c){
+             super.onDraw(c);if(getWidth()==0||getHeight()==0)return;
+             c.save();c.scale(getWidth()/112f,getHeight()/76f);
+             int base=black?Color.BLACK:0xff0e131b,chrome=black?0xe6040607:0xe614212b,edge=black?0x8055d6d5:0x8055d6d5;
+             android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(0,0,112,76,12,12,android.graphics.Path.Direction.CW);c.clipPath(clip);
+             rect(c,0,0,112,76,12,base);
+             if(photo!=null){
+                 float scale=Math.max(112f/photo.getWidth(),76f/photo.getHeight());
+                 float w=photo.getWidth()*scale,h=photo.getHeight()*scale;
+                 paint.setColor(Color.WHITE);c.drawBitmap(photo,null,new android.graphics.RectF((112-w)/2,(76-h)/2,(112+w)/2,(76+h)/2),paint);
+                 rect(c,0,0,112,76,0,black?0x55000000:0x25000000);
+             }else{
+                 paint.setShader(new android.graphics.LinearGradient(0,20,0,76,base,black?0xff092327:0xff204657,android.graphics.Shader.TileMode.CLAMP));c.drawRect(0,0,112,76,paint);paint.setShader(null);
+             }
+             rect(c,0,0,112,19,0,base);
+             paint.setColor(teal);for(int i=0;i<3;i++)c.drawCircle(85+i*8,9,2,paint);
+             rect(c,6,22,100,21,10,chrome);outline(c,6,22,100,21,10,edge);
+             rect(c,23,26,78,13,6,black?0xff162326:0xff213b48);
+             paint.setColor(teal);paint.setStrokeWidth(1.3f);c.drawLine(13,28,13,37,paint);c.drawLine(9,32.5f,17,32.5f,paint);
+             outline(c,.7f,.7f,110.6f,74.6f,12,0x704c7981);c.restore();
+         }
+     };
+     preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return preview;
+ }
  void themeSettings(){
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Тема оформления",this::settings);int selected=prefs.getInt("theme",0);
-     String[] names={"Тёмная","AMOLED Black"};int[] values={0,2};
-     for(int i=0;i<names.length;i++){final int value=values[i];action(l,names[i]+(selected==value?"  ✓":""),()->{d.dismiss();if(selected!=value){prefs.edit().putInt("theme",value).apply();recreate();}else settings();});}
-     action(l,"Отмена",()->{d.dismiss();settings();});d.show();d.getWindow().setLayout(-1,-2);
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Тема оформления",this::settings);l.setPadding(dp(16),dp(12),dp(16),dp(16));
+     int selected=prefs.getInt("theme",0);
+     TextView note=label("Выберите стиль интерфейса",14,muted);note.setPadding(dp(2),0,0,dp(14));l.addView(note);
+     String[] names={"Тёмная","AMOLED Black"};
+     String[] descriptions={"Глубокий тёмно-синий интерфейс","Максимально чёрный фон для OLED"};
+     int[] values={0,2};
+     for(int i=0;i<names.length;i++){
+         final int value=values[i];boolean chosen=selected==value;
+         LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(10),dp(12),dp(10),dp(12));card.setMinimumHeight(dp(104));
+         android.graphics.drawable.GradientDrawable surface=rounded(chosen?(amoled()?0xff091719:0xff142b34):bg,19);surface.setStroke(dp(chosen?2:1),chosen?teal:line);
+         card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),surface,null));
+         View preview=themePreview(value==2,wallpaperThumbnail(value==2?5:2));
+         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(104),dp(72));pp.rightMargin=dp(12);card.addView(preview,pp);
+         LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);
+         TextView name=label(names[i],16,teal);name.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);labels.addView(name);
+         TextView description=label(descriptions[i],12,muted);description.setPadding(0,dp(5),0,0);labels.addView(description);
+         card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+         if(chosen){
+             TextView tick=label("✓",17,bg);tick.setGravity(Gravity.CENTER);tick.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);tick.setBackground(rounded(teal,14));
+             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(26),dp(26));cp.leftMargin=dp(6);card.addView(tick,cp);
+         }
+         card.setContentDescription(names[i]+". "+descriptions[i]+(chosen?". Выбрано":""));card.setSelected(chosen);card.setFocusable(true);
+         card.setOnClickListener(v->{d.dismiss();if(selected!=value){prefs.edit().putInt("theme",value).apply();recreate();}else settings();});
+         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);l.addView(card,lp);
+     }
+     Button cancel=button("Отмена",()->{d.dismiss();settings();});cancel.setTextSize(15);cancel.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+     cancel.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),rounded(Color.TRANSPARENT,14),rounded(Color.WHITE,14)));
+     l.addView(cancel,new LinearLayout.LayoutParams(-1,dp(46)));d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
  void settings(){
      Dialog d=new Dialog(this);

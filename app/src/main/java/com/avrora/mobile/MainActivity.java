@@ -164,58 +164,92 @@ public class MainActivity extends Activity {
      options.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
      try(InputStream in=wallpaperStream(id,".jpg")){return android.graphics.BitmapFactory.decodeStream(in,null,options);}catch(IOException ignored){return null;}
  }
+ void wallpaperPhoto(FrameLayout frame,int id,android.graphics.Bitmap[] photos,ArrayList<WebView> fallbacks){
+     if(id==0)return;
+     if(photos[id]!=null){
+         ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(photos[id]);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));
+     }else{
+         WebView w=new WebView(this){@Override public boolean dispatchTouchEvent(android.view.MotionEvent e){return false;}};
+         w.setFocusable(false);w.setBackgroundColor(bg);w.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+         w.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='margin:0;background:#080e14 url("+wallpaperData(id)+") center/cover no-repeat;height:100vh'></body></html>","text/html","UTF-8",null);
+         fallbacks.add(w);frame.addView(w,new FrameLayout.LayoutParams(-1,-1));
+     }
+ }
+ void clearWallpaperPreviews(ArrayList<WebView> views){
+     for(WebView w:views){android.view.ViewParent p=w.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(w);w.destroy();}views.clear();
+ }
+ boolean wallpaperInCategory(int id,int category){
+     if(category==0)return true;
+     if(category==1)return id==1||id==2||id==3||id==5;
+     if(category==2)return id==2;
+     return id==1||id==3||id==4||id==5;
+ }
  void wallpapers(){
      Dialog d=new Dialog(this);
-     LinearLayout l=sheet(d,"Обои",this::settings);l.setPadding(dp(16),dp(12),dp(16),dp(16));
+     LinearLayout l=sheet(d,"Обои",this::settings);l.setPadding(dp(12),dp(10),dp(12),dp(14));
+     l.removeViewAt(0);
+     LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
+     Button back=button("‹",()->{d.dismiss();settings();});back.setContentDescription("Назад");header.addView(back,new LinearLayout.LayoutParams(dp(44),dp(48)));
+     View titleIcon=new View(this);titleIcon.setForeground(new Glyph("wallpaper"));header.addView(titleIcon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+     TextView title=label("Обои",23,fg);title.setPadding(dp(10),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+     l.addView(header,new LinearLayout.LayoutParams(-1,dp(54)));
      String[] names={"Без обоев","Ночной лес","Горные вершины","Тихое озеро","Северное сияние","Ночной океан"};
-     int saved=prefs.getInt("wallpaper",0);final int selected=saved>=0&&saved<names.length?saved:0;
-     TextView note=label("Фон главного экрана",13,muted);note.setPadding(dp(2),0,0,dp(8));l.addView(note);
-     LinearLayout summary=row();summary.setGravity(Gravity.CENTER_VERTICAL);summary.setPadding(dp(12),dp(9),dp(12),dp(9));
-     android.graphics.drawable.GradientDrawable summaryBg=rounded(bg,14);summaryBg.setStroke(dp(1),line);summary.setBackground(summaryBg);
-     TextView currentName=label("Выбрано: "+names[selected],13,fg);summary.addView(currentName,new LinearLayout.LayoutParams(0,-2,1));
-     TextView tick=label("✓",18,teal);summary.addView(tick);
-     LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);summaryLp.bottomMargin=dp(12);l.addView(summary,summaryLp);
-     ArrayList<WebView> fallbackPreviews=new ArrayList<>();
-     LinearLayout pair=null;
-     for(int i=0;i<names.length;i++){
-         final int id=i;boolean chosen=id==selected;
-         if(i%2==0){pair=new LinearLayout(this);pair.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(10);l.addView(pair,rp);}
-         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(3),dp(3),dp(3),dp(3));
-         android.graphics.drawable.GradientDrawable outline=rounded(bg,18);outline.setStroke(dp(chosen?2:1),chosen?teal:line);
-         card.setBackground(outline);card.setClipToOutline(true);
-         FrameLayout preview=new FrameLayout(this);preview.setBackground(rounded(panel,14));preview.setClipToOutline(true);
-         if(id==0){
-             preview.setBackground(rounded(bg,14));
-             LinearLayout empty=new LinearLayout(this);empty.setOrientation(1);empty.setGravity(Gravity.CENTER);
-             View glyph=new View(this);glyph.setBackground(rounded(panel,16));glyph.setForeground(new Glyph("wallpaper"));empty.addView(glyph,new LinearLayout.LayoutParams(dp(46),dp(46)));
-             TextView plain=label("Стандартный фон",11,muted);plain.setGravity(Gravity.CENTER);plain.setPadding(dp(3),dp(8),dp(3),0);empty.addView(plain);
-             preview.addView(empty,new FrameLayout.LayoutParams(-1,-1));
-         }else{
-             android.graphics.Bitmap thumb=wallpaperThumbnail(id);
-             if(thumb!=null){
-                 ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setImageBitmap(thumb);preview.addView(photo,new FrameLayout.LayoutParams(-1,-1));
-             }else{
-                 WebView fallback=new WebView(this){@Override public boolean dispatchTouchEvent(android.view.MotionEvent e){return false;}};
-                 fallback.setFocusable(false);fallback.setBackgroundColor(bg);fallback.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                 fallback.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='margin:0;background:#080e14 url("+wallpaperData(id)+") center/cover no-repeat;height:100vh'></body></html>","text/html","UTF-8",null);
-                 fallbackPreviews.add(fallback);preview.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
-             }
+     String[] categories={"Все обои","Природа","Горы","Ночь"};
+     int saved=prefs.getInt("wallpaper",0);final int initial=saved>=0&&saved<names.length?saved:0;
+     final int[] selected={initial},category={0};
+     android.graphics.Bitmap[] photos=new android.graphics.Bitmap[names.length];for(int i=1;i<names.length;i++)photos[i]=wallpaperThumbnail(i);
+     ArrayList<WebView> fallbacks=new ArrayList<>();
+     FrameLayout hero=new FrameLayout(this);hero.setBackground(rounded(bg,20));hero.setClipToOutline(true);
+     LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,dp(112));heroLp.topMargin=dp(6);heroLp.bottomMargin=dp(14);l.addView(hero,heroLp);
+     HorizontalScrollView filterScroll=new HorizontalScrollView(this);filterScroll.setHorizontalScrollBarEnabled(false);filterScroll.setFillViewport(true);
+     LinearLayout filters=new LinearLayout(this);filters.setOrientation(0);filters.setGravity(Gravity.CENTER_VERTICAL);filterScroll.addView(filters,new HorizontalScrollView.LayoutParams(-2,-2));
+     LinearLayout.LayoutParams filterLp=new LinearLayout.LayoutParams(-1,-2);filterLp.bottomMargin=dp(12);l.addView(filterScroll,filterLp);
+     LinearLayout gallery=new LinearLayout(this);gallery.setOrientation(1);l.addView(gallery,new LinearLayout.LayoutParams(-1,-2));
+     final Runnable[] render={null};render[0]=()->{
+         clearWallpaperPreviews(fallbacks);hero.removeAllViews();filters.removeAllViews();gallery.removeAllViews();
+         wallpaperPhoto(hero,selected[0],photos,fallbacks);
+         View fade=new View(this);fade.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xe600080c,0xa600080c,0x2200080c}));
+         hero.addView(fade,new FrameLayout.LayoutParams(-1,-1));
+         LinearLayout info=new LinearLayout(this);info.setOrientation(1);info.setGravity(Gravity.CENTER_VERTICAL);info.setPadding(dp(16),dp(12),dp(16),dp(12));
+         TextView caption=label(selected[0]==initial?"Текущий фон":"Выбранный фон",13,0xffb7c8ce);info.addView(caption);
+         TextView currentName=label(names[selected[0]],20,Color.WHITE);currentName.setPadding(0,dp(4),0,0);currentName.setMaxLines(2);info.addView(currentName);
+         hero.addView(info,new FrameLayout.LayoutParams(-1,-1));
+         android.graphics.drawable.GradientDrawable heroBorder=rounded(Color.TRANSPARENT,20);heroBorder.setStroke(dp(1),0x9955d6d5);hero.setForeground(heroBorder);
+         for(int c=0;c<categories.length;c++){
+             final int index=c;boolean activeFilter=category[0]==c;
+             TextView chip=label(categories[c],13,activeFilter?teal:fg);chip.setGravity(Gravity.CENTER);chip.setSingleLine(true);chip.setPadding(dp(13),0,dp(13),0);
+             android.graphics.drawable.GradientDrawable chipBg=rounded(activeFilter?0x1955d6d5:bg,22);chipBg.setStroke(dp(1),activeFilter?teal:line);
+             chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),chipBg,null));chip.setSelected(activeFilter);chip.setFocusable(true);
+             LinearLayout.LayoutParams chipLp=new LinearLayout.LayoutParams(-2,dp(40));if(c>0)chipLp.leftMargin=dp(6);filters.addView(chip,chipLp);
+             chip.setOnClickListener(v->{category[0]=index;render[0].run();});
          }
-         if(chosen){
-             TextView check=label("✓",16,bg);check.setGravity(Gravity.CENTER);check.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);check.setBackground(rounded(teal,14));
-             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.TOP|Gravity.END);cp.setMargins(dp(8),dp(8),dp(8),dp(8));preview.addView(check,cp);
+         ArrayList<Integer> ids=new ArrayList<>();for(int i=1;i<names.length;i++)if(wallpaperInCategory(i,category[0]))ids.add(i);if(category[0]==0)ids.add(0);
+         LinearLayout pair=null;
+         for(int n=0;n<ids.size();n++){
+             final int id=ids.get(n);boolean chosen=id==selected[0];
+             if(n%2==0){pair=new LinearLayout(this);pair.setOrientation(0);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(9);gallery.addView(pair,rp);}
+             FrameLayout card=new FrameLayout(this);card.setBackground(rounded(bg,17));card.setClipToOutline(true);
+             wallpaperPhoto(card,id,photos,fallbacks);
+             if(id==0){View glyph=new View(this);glyph.setForeground(new Glyph("wallpaper"));FrameLayout.LayoutParams iconLp=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER);iconLp.bottomMargin=dp(34);card.addView(glyph,iconLp);}
+             LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(0);bottom.setGravity(Gravity.CENTER_VERTICAL);bottom.setPadding(dp(9),dp(5),dp(8),dp(5));bottom.setBackground(rounded(0xe9081014,12));
+             TextView name=label(names[id],13,Color.WHITE);name.setMaxLines(2);bottom.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+             TextView check=label(chosen?"✓":"",14,bg);check.setGravity(Gravity.CENTER);
+             android.graphics.drawable.GradientDrawable circle=rounded(chosen?teal:Color.TRANSPARENT,12);circle.setStroke(dp(1),chosen?teal:0xff819499);check.setBackground(circle);
+             LinearLayout.LayoutParams checkLp=new LinearLayout.LayoutParams(dp(22),dp(22));checkLp.leftMargin=dp(5);bottom.addView(check,checkLp);
+             card.addView(bottom,new FrameLayout.LayoutParams(-1,dp(44),Gravity.BOTTOM));
+             android.graphics.drawable.GradientDrawable border=rounded(Color.TRANSPARENT,17);border.setStroke(dp(chosen?2:1),chosen?teal:line);
+             card.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),border,rounded(Color.WHITE,17)));
+             card.setContentDescription(names[id]+(chosen?", выбрано":""));card.setSelected(chosen);card.setFocusable(true);
+             card.setOnClickListener(v->{selected[0]=id;render[0].run();});
+             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(144),1);if(n%2==0)cp.rightMargin=dp(4);else cp.leftMargin=dp(4);pair.addView(card,cp);
+             if(n==ids.size()-1&&n%2==0){View spacer=new View(this);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(144),1);sp.leftMargin=dp(4);pair.addView(spacer,sp);}
          }
-         card.addView(preview,new LinearLayout.LayoutParams(-1,dp(148)));
-         TextView name=label(names[id],14,chosen?teal:fg);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setPadding(dp(4),dp(4),dp(4),dp(4));card.addView(name,new LinearLayout.LayoutParams(-1,dp(44)));
-         card.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),null,rounded(Color.WHITE,18)));
-         card.setContentDescription(names[id]+(chosen?", выбрано":""));card.setSelected(chosen);card.setFocusable(true);
-         card.setOnClickListener(v->{prefs.edit().putInt("wallpaper",id).apply();d.dismiss();home();});
-         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i%2==0)lp.rightMargin=dp(5);else lp.leftMargin=dp(5);pair.addView(card,lp);
-     }
-     d.setOnDismissListener(dialog->{for(WebView w:fallbackPreviews){android.view.ViewParent parent=w.getParent();if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(w);w.destroy();}fallbackPreviews.clear();});
-     Button done=button("Готово",d::dismiss);done.setTextSize(15);done.setGravity(Gravity.CENTER);
-     android.graphics.drawable.GradientDrawable doneBg=rounded(bg,16);doneBg.setStroke(dp(1),line);done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),doneBg,null));
+     };
+     render[0].run();
+     Button done=button("Готово",()->{prefs.edit().putInt("wallpaper",selected[0]).apply();d.dismiss();home();});done.setTextSize(15);done.setGravity(Gravity.CENTER);
+     android.graphics.drawable.GradientDrawable doneBg=rounded(0x1955d6d5,16);doneBg.setStroke(dp(1),teal);done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),doneBg,null));
      l.addView(done,new LinearLayout.LayoutParams(-1,dp(46)));
+     d.setOnDismissListener(dialog->clearWallpaperPreviews(fallbacks));
      d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
   android.graphics.Bitmap photoBackdrop; int photoBackdropId=-1;

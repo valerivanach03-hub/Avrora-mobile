@@ -98,6 +98,28 @@ public class ShieldSmokeTest {
             expect(ShieldRules.blockedRequest("ads.vk.com.example.org","/ads/"),false,"cached suffix boundary");
             expect(ShieldRules.blockedRequest(null,"/ads/"),false,"null host");
         }
+        // Force a cache-slot collision between a blocked and an allowed host.
+        String blockedHost="doubleclick.net",collision=null;
+        int blockedHash=blockedHost.hashCode();
+        int bucket=(blockedHash^(blockedHash>>>16))&31;
+        for(int i=0;i<10000;i++){
+            String candidate="cdn"+i+".example.org";
+            int hash=candidate.hashCode();
+            if(((hash^(hash>>>16))&31)==bucket){collision=candidate;break;}
+        }
+        expect(collision!=null,true,"find cache collision");
+        for(int i=0;i<100;i++){
+            expect(ShieldRules.blockedRequest(blockedHost,"/script.js"),true,"blocked host after cache collision");
+            expect(ShieldRules.blockedRequest(collision,"/script.js"),false,"allowed host after cache collision");
+        }
+        for(int i=0;i<128;i++)expect(ShieldRules.blockedRequest("static"+i+".example.org","/ads/file.js"),false,"bounded cache replacement");
+        expect(ShieldRules.blockedRequest("doubleclick.net",null),true,"blocked host after eviction");
+        expect(ShieldRules.blockedRequest("WWW.DOUBLECLICK.NET.",null),true,"case and trailing dot after eviction");
+        expect(ShieldRules.blockedRequest("yastatic.net","/PCODE/loader.js"),true,"uppercase CDN advertising path");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/font.woff2"),false,"normal CDN path remains allowed");
+        StringBuilder longHost=new StringBuilder();for(int i=0;i<260;i++)longHost.append('a');
+        expect(ShieldRules.blockedRequest(longHost+".doubleclick.net","/"),true,"uncached long blocked host");
+        expect(ShieldRules.blockedRequest(longHost+".example.org","/"),false,"uncached long allowed host");
         expect(ChromeScrollPolicy.rejectPull(0,-24,12),true,"upward scroll never starts refresh");
         expect(ChromeScrollPolicy.rejectPull(30,8,12),true,"horizontal gesture rejects refresh");
         expect(ChromeScrollPolicy.rejectPull(2,8,12),false,"small vertical movement remains candidate");

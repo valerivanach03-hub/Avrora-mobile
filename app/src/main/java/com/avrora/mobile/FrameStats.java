@@ -14,7 +14,7 @@ final class FrameStats {
     private float refreshHz=60f;
     private Api24 collector;
     void start(Window window,float hz){
-        if(Float.isFinite(hz)&&hz>0)refreshHz=hz;
+        if(!Float.isNaN(hz)&&!Float.isInfinite(hz)&&hz>0)refreshHz=hz;
         if(Build.VERSION.SDK_INT>=24&&collector==null){
             collector=new Api24(window,this);
         }

@@ -96,6 +96,29 @@ const subscribe=control({"aria-label":"Оформить"}),close=control({"aria-
 assert.equal(filter.subscriptionClose({querySelectorAll:()=>[subscribe,more,close]}),close);
 assert.equal(filter.subscriptionClose({querySelectorAll:()=>[subscribe,more]}),null);
 assert.equal(filter.subscriptionClose({querySelectorAll:()=>[control({class:"modal-close"})]}).getAttribute("class"),"modal-close");
+// Overlapping hit-test paths must not repeatedly traverse common ancestors.
+// A selector-only path must still be upgraded when a viewport sample hits it.
+{
+  const body={},chain=Array.from({length:16},()=>({}));
+  for(let i=0;i<chain.length;i++)chain[i].parent=chain[i+1]||body;
+  const candidates=new Map(),coverage=new Map();
+  let walks=0;
+  const parent=el=>{walks++;return el.parent;};
+  filter.addCandidate(candidates,coverage,chain[0],false,parent,body);
+  assert.equal(candidates.size,12);
+  const initialWalks=walks;
+  for(let i=0;i<100;i++)filter.addCandidate(candidates,coverage,chain[0],false,parent,body);
+  assert.equal(walks,initialWalks,"repeated candidates must not walk the same path");
+  filter.addCandidate(candidates,coverage,chain[3],true,parent,body);
+  assert.equal(candidates.size,15,"later starting point extends the bounded chain");
+  assert.equal(candidates.get(chain[0]),false);
+  assert.equal(candidates.get(chain[3]),true);
+  assert.equal(candidates.get(chain[14]),true);
+  filter.addCandidate(candidates,coverage,chain[0],true,parent,body);
+  assert.equal(candidates.get(chain[0]),true,"hit-test upgrades prior selector candidates");
+  assert.equal(candidates.has(chain[15]),false);
+  assert.equal(candidates.has(body),false);
+}
 console.log("Shield overlay classifier smoke tests passed");
 
 

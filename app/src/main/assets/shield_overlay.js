@@ -148,10 +148,10 @@
     const controls=el.querySelectorAll('button,[role="button"],[aria-label],[title]');
     for(let i=0;i<Math.min(controls.length,40);i++){
       const b=controls[i];
-      const label=[b.getAttribute("aria-label"),b.getAttribute("title"),b.textContent].filter(Boolean).join(" ").trim();
+      const labels=[b.getAttribute("aria-label"),b.getAttribute("title"),b.textContent].filter(Boolean).map(v=>v.trim()).filter(Boolean);
       const names=[b.getAttribute("class"),b.getAttribute("data-testid")].filter(Boolean).join(" ");
-      if(/^(?:закрыть(?:\s+окно)?|close(?:\s+dialog)?|dismiss|[×✕✖✗])$/i.test(label)
-          ||(!label&&/(?:^|[\s_-])(?:close|dismiss)(?:$|[\s_-])/i.test(names))){
+      if(labels.some(label=>/^(?:закрыть(?:\s+окно)?|close(?:\s+dialog)?|dismiss|[×✕✖✗])$/i.test(label))
+          ||(!labels.length&&/(?:^|[\s_-])(?:close|dismiss)(?:$|[\s_-])/i.test(names))){
         if(typeof b.click==="function"&&!b.disabled)return b;
       }
     }
@@ -241,6 +241,7 @@
       const style=getComputedStyle(el),rect=el.getBoundingClientRect();
       if(!visible(el,style)||!rect||rect.right-rect.left<innerWidth*.60||rect.bottom-rect.top<innerHeight*.24)return false;
       const positioned=["fixed","absolute","sticky"].includes(style.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
+      if(!positioned)return false;
       const text=(el.innerText||"").trim();
       if(!rutubeSubscriptionBox(text,rect,innerWidth,innerHeight,positioned,!!el.querySelector(SUB_CONTENT)))return false;
       // Use the site's own close action when available. It also removes

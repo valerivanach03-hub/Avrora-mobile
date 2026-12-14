@@ -14,7 +14,9 @@ import android.webkit.WebView;
 final class DynamicChrome {
     private final MainActivity a;
     private final View top,bottom;
-    private final FrameLayout topSlot,bottomSlot;
+    private final FrameLayout overlay;
+    private final View progress;
+    private boolean reserved;
     private final int topHeight,bottomHeight;
     private ValueAnimator motion;
     private float openness=1f;
@@ -28,7 +30,24 @@ final class DynamicChrome {
     DynamicChrome(MainActivity a,View top,View bottom){
         this.a=a;this.top=top;this.bottom=bottom;
         topHeight=slotHeight(top);bottomHeight=slotHeight(bottom);
-        topSlot=wrap(top,topHeight,Gravity.BOTTOM);bottomSlot=wrap(bottom,bottomHeight,Gravity.TOP);
+        progress=a.progress;
+        // Put the WebView behind the native chrome. Only the oval drawables
+        // paint a background; the surrounding pixels belong to the page.
+        FrameLayout.LayoutParams topParams=overlayParams(top,Gravity.TOP);
+        FrameLayout.LayoutParams bottomParams=overlayParams(bottom,Gravity.BOTTOM);
+        overlay=new FrameLayout(a);
+        overlay.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        overlay.setClipChildren(true);
+        a.root.removeView(top);a.root.removeView(bottom);
+        a.root.removeView(progress);a.root.removeView(a.frame);
+        a.root.addView(overlay,new LinearLayout.LayoutParams(-1,0,1));
+        overlay.addView(a.frame,new FrameLayout.LayoutParams(-1,-1));
+        overlay.addView(top,topParams);
+        overlay.addView(bottom,bottomParams);
+        FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-1,a.dp(2),Gravity.TOP);
+        pp.topMargin=topHeight;overlay.addView(progress,pp);
+        top.setElevation(a.dp(4));bottom.setElevation(a.dp(4));progress.setElevation(a.dp(5));
+        setReserved(true);
         accessibility=(AccessibilityManager)a.getSystemService(Context.ACCESSIBILITY_SERVICE);
         handle=a.button("⌃",this::showAnimated);
         handle.setTextSize(18);handle.setContentDescription("Показать панели браузера");
@@ -36,26 +55,26 @@ final class DynamicChrome {
         handle.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable handleBg=a.rounded(a.amoled()?0xb3040607:0xb314212b,20);handleBg.setStroke(a.dp(1),a.amoled()?0x4055d6d5:0x5055d6d5);handle.setBackground(handleBg);
         // The reveal control is a floating child of the page, not a row
         // in the root layout: it must never reserve a full-width strip.
-        handle.setElevation(a.dp(6));
+        handle.setElevation(a.dp(3));
         handle.setVisibility(View.GONE);
     }
-    // Keep the 48dp toolbar contents intact while their clipped slots resize.
-    // The WebView gains/loses available space gradually, not in a final jump.
     private int slotHeight(View v){
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)v.getLayoutParams();
         return (lp.height>0?lp.height:a.dp(48))+lp.topMargin+lp.bottomMargin;
     }
-    private FrameLayout wrap(View v,int height,int gravity){
+    private FrameLayout.LayoutParams overlayParams(View v,int gravity){
         LinearLayout.LayoutParams old=(LinearLayout.LayoutParams)v.getLayoutParams();
-        int index=a.root.indexOfChild(v);
-        a.root.removeView(v);
-        FrameLayout slot=new FrameLayout(a);
-        slot.setClipChildren(true);slot.setClipToPadding(true);
-        FrameLayout.LayoutParams child=new FrameLayout.LayoutParams(-1,old.height>0?old.height:a.dp(48),gravity);
-        child.setMargins(old.leftMargin,old.topMargin,old.rightMargin,old.bottomMargin);
-        slot.addView(v,child);
-        a.root.addView(slot,index,new LinearLayout.LayoutParams(-1,height));
-        return slot;
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,old.height>0?old.height:a.dp(48),gravity);
+        lp.setMargins(old.leftMargin,old.topMargin,old.rightMargin,old.bottomMargin);
+        return lp;
+    }
+    // Start page and native security warnings retain their safe content area.
+    // Normal websites extend behind both floating panels.
+    void setReserved(boolean value){
+        reserved=value;
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
+        int t=value?topHeight+a.dp(2):0,b=value?bottomHeight:0;
+        if(lp.topMargin!=t||lp.bottomMargin!=b){lp.topMargin=t;lp.bottomMargin=b;a.frame.setLayoutParams(lp);}
     }
     private void showHandle(){
         if(handle.getParent()!=a.frame){
@@ -71,7 +90,7 @@ final class DynamicChrome {
         if(handle.getParent() instanceof ViewGroup)((ViewGroup)handle.getParent()).removeView(handle);
     }
     private boolean eligible(WebView v){
-        return !closed&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
+        return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
             &&!a.current.showingHome&&!a.current.homeRequested&&!a.current.url.isEmpty()&&a.current.securityError.isEmpty()
             &&a.secureUrl(v.getUrl())&&v.getProgress()==100&&!a.address.hasFocus()
             &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
@@ -111,17 +130,15 @@ final class DynamicChrome {
         else showAnimated();
     }
     private void resetGesture(){tracking=decided=false;owner=null;pointer=-1;dx=dy=0;}
-    private void setHeight(View slot,int height){
-        ViewGroup.LayoutParams lp=slot.getLayoutParams();
-        if(lp.height!=height){lp.height=height;slot.setLayoutParams(lp);}
-    }
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
     private void render(float fraction){
         openness=clamp(fraction);
-        setHeight(topSlot,Math.round(topHeight*openness));
-        setHeight(bottomSlot,Math.round(bottomHeight*openness));
-        top.setAlpha(clamp(openness*1.35f));
-        bottom.setAlpha(clamp((openness-.13f)/.87f));
+        // Only compositor-friendly transforms: no WebView layout per frame.
+        top.setTranslationY(-topHeight*(1f-openness));
+        bottom.setTranslationY(bottomHeight*(1f-openness)*.70f);
+        progress.setTranslationY(-topHeight*(1f-openness));
+        top.setAlpha(clamp(openness*1.20f));
+        bottom.setAlpha(clamp((openness-.06f)/.94f));
         bottom.setScaleX(.30f+.70f*openness);
         // Fade in the floating control only near the collapsed state.
         float reveal=clamp((.40f-openness)/.40f);
@@ -132,8 +149,8 @@ final class DynamicChrome {
     }
     private void finish(boolean open){
         render(open?1f:0f);
-        topSlot.setVisibility(open?View.VISIBLE:View.GONE);
-        bottomSlot.setVisibility(open?View.VISIBLE:View.GONE);
+        top.setVisibility(open?View.VISIBLE:View.INVISIBLE);
+        bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         if(open)hideHandle();else {showHandle();handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);}
         hidden=!open;transitioning=false;
     }
@@ -145,13 +162,13 @@ final class DynamicChrome {
         if(closed)return;
         float target=open?1f:0f;
         cancelMotion();hidden=!open;transitioning=true;
-        topSlot.setVisibility(View.VISIBLE);bottomSlot.setVisibility(View.VISIBLE);
+        top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
         float distance=Math.abs(target-openness);
         if(distance<.001f){finish(open);return;}
         final int id=token;
         ValueAnimator anim=ValueAnimator.ofFloat(openness,target);motion=anim;
-        anim.setDuration(Math.max(80L,Math.round((open?320f:280f)*distance)));
-        anim.setInterpolator(new PathInterpolator(.25f,.10f,.20f,1f));
+        anim.setDuration(Math.max(80L,Math.round((open?460f:420f)*distance)));
+        anim.setInterpolator(new PathInterpolator(.33f,0f,.20f,1f));
         anim.addUpdateListener(value->{if(!closed&&id==token)render((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator animation){

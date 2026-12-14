@@ -40,13 +40,14 @@ public class MainActivity extends Activity {
  int accentText(){return amoled()?0xff50c8c7:teal;}
  int dialogTheme(){return amoled()?R.style.AvroraDialogAmoled:R.style.AvroraDialog;}
  LinearLayout sheet(Dialog d,String title){return sheet(d,title,null);}
- LinearLayout sheet(Dialog d,String title,Runnable back){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(20),dp(14),dp(20),dp(20));l.setBackground(rounded(panel,24));TextView h=new TextView(this);h.setText(title);h.setTextColor(accentText());h.setTextSize(22);h.setPadding(0,dp(8),0,dp(14));if(back==null){l.addView(h);}else{
+ LinearLayout sheet(Dialog d,String title,Runnable back){return sheet(d,title,back,true);}
+ LinearLayout sheet(Dialog d,String title,Runnable back,boolean scroll){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(20),dp(14),dp(20),dp(20));l.setBackground(rounded(panel,24));TextView h=new TextView(this);h.setText(title);h.setTextColor(accentText());h.setTextSize(22);h.setPadding(0,dp(8),0,dp(14));if(back==null){l.addView(h);}else{
      LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
      header.addView(h,new LinearLayout.LayoutParams(0,-2,1));
      Button previous=button("‹",()->{d.dismiss();back.run();});previous.setContentDescription("Назад в предыдущий раздел");
      LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(dp(44),dp(44));bp.leftMargin=dp(8);header.addView(previous,bp);l.addView(header,new LinearLayout.LayoutParams(-1,-2));
      d.setOnKeyListener((dialog,key,event)->{if(key==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){d.dismiss();back.run();}return true;}return false;});
- }ScrollView sc=new ScrollView(this);sc.addView(l);d.setContentView(sc);Window win=d.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);win.setLayout(-1,-2);win.setWindowAnimations(android.R.style.Animation_Dialog);}d.setOnShowListener(dialog->{if(fullScreen)applyFullScreen(d.getWindow(),true);});return l;}
+ }if(scroll){ScrollView sc=new ScrollView(this);sc.addView(l);d.setContentView(sc);}else d.setContentView(l);Window win=d.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);win.setLayout(-1,-2);win.setWindowAnimations(android.R.style.Animation_Dialog);}d.setOnShowListener(dialog->{if(fullScreen)applyFullScreen(d.getWindow(),true);});return l;}
  void action(LinearLayout l,String label,Runnable r){Button v=button(label,r);v.setTextSize(16);v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.bottomMargin=dp(4);l.addView(v,lp);}
  void closeTab(Tab old){int index=pages.indexOf(old);if(index<0)return;if(old==current){settleTabAnimation(active);frame.removeAllViews();current=null;active=null;}pages.remove(old);previews.remove(old);release(old);if(pages.isEmpty())newTab();else if(current==null)select(pages.get(Math.min(index,pages.size()-1)));else{tabs.setText(""+pages.size());saveSession();}}
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -686,7 +687,72 @@ public class MainActivity extends Activity {
      }).create();
      confirm.show();confirm.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xffffb4b4);
  }
- void showList(String k,String title){Dialog d=new Dialog(this);LinearLayout l=sheet(d,title,this::menu);ArrayList<String>a=items(k);if("history".equals(k)&&!a.isEmpty()){Button clear=button("Очистить историю",()->confirmClearHistory(d));clear.setTextSize(15);clear.setTextColor(0xffffb4b4);clear.setContentDescription("Очистить всю историю посещений");android.graphics.drawable.GradientDrawable surface=rounded(bg,14);surface.setStroke(dp(1),0x66ff9a9a);clear.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ff9a9a),surface,null));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.bottomMargin=dp(12);l.addView(clear,cp);}if(a.isEmpty()){TextView empty=label(k.equals("history")?"История пока пуста":"Нет сохранённых закладок",16,muted);empty.setPadding(0,dp(24),0,dp(24));l.addView(empty);}for(String u:a){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setBackground(rounded(bg,16));r.setPadding(dp(12),dp(10),dp(6),dp(10));LinearLayout info=new LinearLayout(this);info.setOrientation(1);TextView name=label(prefs.getString("title:"+u,site(u)),16,fg);name.setMaxLines(2);info.addView(name);info.addView(label(site(u),12,muted));r.addView(info,new LinearLayout.LayoutParams(0,-2,1));info.setOnClickListener(v->{d.dismiss();go(u);});Button del=button("×",()->{ArrayList<String> latest=items(k);latest.remove(u);android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",latest));removeUnusedTitle(edit,k,u,latest);edit.apply();d.dismiss();showList(k,title);});del.setContentDescription("Удалить запись");r.addView(del,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);l.addView(r,lp);}action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);}
+ private final class SavedPageRow {
+     final LinearLayout row,info;
+     final TextView name,domain;
+     final Button remove;
+     SavedPageRow(){
+         row=MainActivity.this.row();row.setGravity(Gravity.CENTER_VERTICAL);row.setBackground(rounded(bg,16));row.setPadding(dp(12),dp(10),dp(6),dp(10));
+         info=new LinearLayout(MainActivity.this);info.setOrientation(1);
+         name=label("",16,fg);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);
+         domain=label("",12,muted);domain.setMaxLines(1);domain.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(domain);
+         row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+         remove=button("×",()->{});remove.setContentDescription("Удалить запись");row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
+         row.setTag(this);row.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+     }
+     void bind(String url,Runnable open,Runnable delete){
+         String host=site(url);name.setText(prefs.getString("title:"+url,host));domain.setText(host);
+         info.setOnClickListener(v->open.run());remove.setOnClickListener(v->delete.run());
+     }
+ }
+ void showList(String k,String title){
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,title,this::menu,false);
+     ArrayList<String> entries=items(k);
+     boolean history="history".equals(k);
+     Button clear=button("Очистить историю",()->confirmClearHistory(d));clear.setTextSize(15);clear.setTextColor(0xffffb4b4);clear.setContentDescription("Очистить всю историю посещений");
+     android.graphics.drawable.GradientDrawable surface=rounded(bg,14);surface.setStroke(dp(1),0x66ff9a9a);
+     clear.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ff9a9a),surface,null));
+     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.bottomMargin=dp(12);l.addView(clear,cp);
+     TextView empty=label(history?"История пока пуста":"Нет сохранённых закладок",16,muted);empty.setPadding(0,dp(24),0,dp(24));l.addView(empty);
+     final int maxListHeight=Math.max(dp(80),(int)((root!=null&&root.getHeight()>0?root.getHeight():getResources().getDisplayMetrics().heightPixels)*.52f));
+     ListView list=new ListView(this){
+         @Override protected void onMeasure(int widthSpec,int heightSpec){
+             int height=maxListHeight;
+             if(View.MeasureSpec.getMode(heightSpec)!=View.MeasureSpec.UNSPECIFIED)height=Math.min(height,View.MeasureSpec.getSize(heightSpec));
+             super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST));
+         }
+     };
+     list.setBackgroundColor(Color.TRANSPARENT);list.setCacheColorHint(Color.TRANSPARENT);
+     list.setDivider(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));list.setDividerHeight(dp(8));
+     list.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));list.setItemsCanFocus(true);
+     l.addView(list,new LinearLayout.LayoutParams(-1,-2));
+     Runnable updateEmpty=()->{
+         clear.setVisibility(history&&!entries.isEmpty()?View.VISIBLE:View.GONE);
+         empty.setVisibility(entries.isEmpty()?View.VISIBLE:View.GONE);
+         list.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);
+     };
+     BaseAdapter adapter=new BaseAdapter(){
+         @Override public int getCount(){return entries.size();}
+         @Override public String getItem(int position){return entries.get(position);}
+         @Override public long getItemId(int position){return position;}
+         @Override public View getView(int position,View convertView,ViewGroup parent){
+             String url=getItem(position);
+             SavedPageRow holder=convertView!=null&&convertView.getTag() instanceof SavedPageRow?(SavedPageRow)convertView.getTag():new SavedPageRow();
+             holder.bind(url,()->{d.dismiss();go(url);},()->{
+                 int first=list.getFirstVisiblePosition();
+                 View child=list.getChildAt(0);int offset=child==null?0:child.getTop();
+                 String anchor=first>=0&&first<entries.size()?entries.get(first):null;
+                 ArrayList<String> latest=items(k);latest.remove(url);
+                 android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",latest));removeUnusedTitle(edit,k,url,latest);edit.apply();
+                 entries.clear();entries.addAll(latest);notifyDataSetChanged();updateEmpty.run();
+                 if(!entries.isEmpty()){int index=entries.indexOf(anchor);list.setSelectionFromTop(index>=0?index:Math.max(0,Math.min(first,entries.size()-1)),offset);}
+             });
+             return holder.row;
+         }
+     };
+     list.setAdapter(adapter);updateEmpty.run();action(l,"Закрыть",d::dismiss);
+     d.show();d.getWindow().setLayout(-1,-2);
+ }
  private final class TabCard {
      final LinearLayout card;
      final TextView number,title,domain;
@@ -771,7 +837,9 @@ public class MainActivity extends Activity {
      Button remove=button("Удалить",()->{android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");removeOrphanTitles(edit,Collections.emptyList(),items("bookmarks"));edit.apply();historyItems=null;CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();for(Tab t:pages){t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";t.resetNativeBack=false;if(t.web!=null){t.web.clearCache(true);t.web.clearHistory();}}saveSession();previews.evictAll();d.dismiss();Toast.makeText(this,"Данные очищены",Toast.LENGTH_SHORT).show();});remove.setTextSize(16);remove.setTextColor(0xffffb4b4);l.addView(remove,new LinearLayout.LayoutParams(-1,dp(48)));
      action(l,"Отмена",()->{d.dismiss();menu();});d.show();d.getWindow().setLayout(-1,-2);
  }
- void menu(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"AVRORA · Меню");String[] names={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};String[] icons={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit"};for(int i=0;i<names.length;i++){final int k=i;menuAction(l,names[i],icons[i],()->{d.dismiss();switch(k){case 0:retrySecurityPage();break;case 1:save("bookmarks",active.getUrl());break;case 2:showList("bookmarks","Закладки");break;case 3:showList("history","История");break;case 4:downloads().show();break;case 5:settings();break;case 6:clearDataMenu();break;case 7:confirmExit();break;}});}d.show();d.getWindow().setLayout(-1,-2);}
+ private static final String[] MENU_NAMES={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};
+ private static final String[] MENU_ICONS={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit"};
+ void menu(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"AVRORA · Меню");for(int i=0;i<MENU_NAMES.length;i++){final int k=i;menuAction(l,MENU_NAMES[i],MENU_ICONS[i],()->{d.dismiss();switch(k){case 0:retrySecurityPage();break;case 1:if(active!=null)save("bookmarks",active.getUrl());break;case 2:showList("bookmarks","Закладки");break;case 3:showList("history","История");break;case 4:downloads().show();break;case 5:settings();break;case 6:clearDataMenu();break;case 7:confirmExit();break;}});}d.show();d.getWindow().setLayout(-1,-2);}
  private View themePreview(boolean black,android.graphics.Bitmap photo){
      View preview=new View(this){
          final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.FILTER_BITMAP_FLAG);
@@ -966,11 +1034,12 @@ public class MainActivity extends Activity {
      item.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
      group.addView(item,new LinearLayout.LayoutParams(-1,-2));return item;
  }
+ private android.content.res.ColorStateList settingsThumbTint,settingsTrackTint;
  private void settingsToggle(LinearLayout group,String glyph,String name,String description,boolean checked,java.util.function.Consumer<Boolean> change){
      LinearLayout item=settingsRow(group,glyph,name,description);
      Switch sw=new Switch(this);sw.setContentDescription(name);sw.setChecked(checked);sw.setShowText(false);
-     sw.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{teal,muted}));
-     sw.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0x6655d6d5,line}));
+     if(settingsThumbTint==null){settingsThumbTint=new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{teal,muted});settingsTrackTint=new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0x6655d6d5,line});}
+     sw.setThumbTintList(settingsThumbTint);sw.setTrackTintList(settingsTrackTint);
      sw.setOnCheckedChangeListener((view,on)->change.accept(on));
      LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(8);item.addView(sw,sp);
      item.setOnClickListener(v->sw.setChecked(!sw.isChecked()));

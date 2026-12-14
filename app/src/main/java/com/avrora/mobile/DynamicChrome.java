@@ -16,7 +16,7 @@ final class DynamicChrome {
     private final View top,bottom;
     private final FrameLayout overlay;
     private final View progress;
-    private boolean reserved,securityReserved;
+    private boolean reserved,securityReserved,topInsetOpen=true;
     private final int topHeight,bottomHeight;
     private ValueAnimator motion;
     private float openness=1f;
@@ -48,6 +48,7 @@ final class DynamicChrome {
         pp.topMargin=topHeight;overlay.addView(progress,pp);
         // Child drawing order keeps chrome above the page without an outer shadow.
         top.setElevation(0f);bottom.setElevation(0f);progress.setElevation(0f);
+        bottom.setClipToOutline(true);
         setReserved(true,false);
         accessibility=(AccessibilityManager)a.getSystemService(Context.ACCESSIBILITY_SERVICE);
         handle=a.button("⌃",this::showAnimated);
@@ -56,8 +57,10 @@ final class DynamicChrome {
         handle.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable handleBg=a.rounded(a.amoled()?0xb3040607:0xb314212b,20);handleBg.setStroke(a.dp(1),a.amoled()?0x4055d6d5:0x5055d6d5);handle.setBackground(handleBg);
         // The reveal control is a floating child of the page, not a row
         // in the root layout: it must never reserve a full-width strip.
-        handle.setElevation(a.dp(3));
-        handle.setVisibility(View.GONE);
+        handle.setElevation(0f);handle.setStateListAnimator(null);handle.setClipToOutline(true);
+        FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(a.dp(76),a.dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        hp.bottomMargin=a.dp(6);overlay.addView(handle,hp);
+        handle.setVisibility(View.INVISIBLE);
     }
     private int slotHeight(View v){
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)v.getLayoutParams();
@@ -78,7 +81,7 @@ final class DynamicChrome {
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
-        int t=reserved?topHeight+a.dp(2):(int)Math.ceil((topHeight+a.dp(2))*openness);
+        int t=(reserved||topInsetOpen)?topHeight+a.dp(2):0;
         int b=securityReserved?bottomHeight:0;
         if(lp.topMargin!=t||lp.bottomMargin!=b){
             lp.topMargin=t;lp.bottomMargin=b;
@@ -86,17 +89,10 @@ final class DynamicChrome {
         }
     }
     private void showHandle(){
-        if(handle.getParent()!=a.frame){
-            if(handle.getParent() instanceof ViewGroup)((ViewGroup)handle.getParent()).removeView(handle);
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(a.dp(76),a.dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-            lp.bottomMargin=a.dp(6);
-            a.frame.addView(handle,lp);
-        }
-        handle.bringToFront();handle.setVisibility(View.VISIBLE);
+        handle.setVisibility(View.VISIBLE);
     }
     private void hideHandle(){
-        handle.setVisibility(View.GONE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);
-        if(handle.getParent() instanceof ViewGroup)((ViewGroup)handle.getParent()).removeView(handle);
+        handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);
     }
     private boolean eligible(WebView v){
         return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
@@ -143,24 +139,26 @@ final class DynamicChrome {
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
     private void render(float fraction){
         openness=clamp(fraction);
-        // Match the top content boundary to the moving toolbar. The lower
-        // toolbar still uses transforms only, with no reserved bottom strip.
-        updateContentInsets();
+        // Do not resize WebView during the animation: Chromium may briefly
+        // expose an unpainted strip at the bottom while its surface resizes.
         top.setTranslationY(-topHeight*(1f-openness));
-        bottom.setTranslationY(bottomHeight*(1f-openness)*.70f);
+        // Morph in place; never translate the lower oval below the viewport.
+        bottom.setTranslationY(0f);
+        bottom.setScaleY(.67f+.33f*openness);
         progress.setTranslationY(-topHeight*(1f-openness));
         top.setAlpha(clamp(openness*1.20f));
-        bottom.setAlpha(clamp((openness-.06f)/.94f));
+        bottom.setAlpha(clamp((openness-.24f)/.76f));
         bottom.setScaleX(.30f+.70f*openness);
         // Fade in the floating control only near the collapsed state.
         float reveal=clamp((.40f-openness)/.40f);
         if(reveal>0f){
-            if(handle.getParent()!=a.frame)showHandle();
+            if(handle.getVisibility()!=View.VISIBLE)showHandle();
             handle.setAlpha(reveal);handle.setScaleX(.86f+.14f*reveal);handle.setScaleY(.86f+.14f*reveal);
-        }else if(handle.getParent()!=null)hideHandle();
+        }else if(handle.getVisibility()==View.VISIBLE)hideHandle();
     }
     private void finish(boolean open){
         render(open?1f:0f);
+        topInsetOpen=open;updateContentInsets();
         top.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         if(open)hideHandle();else {showHandle();handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);}
@@ -174,6 +172,9 @@ final class DynamicChrome {
         if(closed)return;
         float target=open?1f:0f;
         cancelMotion();hidden=!open;transitioning=true;
+        // Reserve top space before revealing; release it only after hiding.
+        // Both directions use one viewport resize rather than one per frame.
+        if(open){topInsetOpen=true;updateContentInsets();}
         top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
         float distance=Math.abs(target-openness);
         if(distance<.001f){finish(open);return;}

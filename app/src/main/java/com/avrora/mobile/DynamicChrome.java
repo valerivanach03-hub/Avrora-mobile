@@ -269,11 +269,13 @@ final class DynamicChrome {
         }
         return false;
     }
-    private boolean eligible(WebView v){
+    private boolean eligibleState(WebView v){
         return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
             &&!a.current.showingHome&&!a.current.homeRequested&&!a.current.url.isEmpty()&&a.current.securityError.isEmpty()
-            &&a.secureUrl(v.getUrl())&&!a.address.hasFocus()
-            &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
+            &&!a.address.hasFocus()&&(accessibility==null||!accessibility.isTouchExplorationEnabled());
+    }
+    private boolean eligible(WebView v){
+        return eligibleState(v)&&a.secureUrl(v.getUrl());
     }
     boolean allowsPullRefresh(){return !hidden&&!transitioning;}
     void touch(WebView v,MotionEvent e){
@@ -287,7 +289,8 @@ final class DynamicChrome {
                 owner=v;tracking=true;pointer=e.getPointerId(0);startX=e.getRawX();startY=e.getRawY();startScroll=v.getScrollY();return;
             case MotionEvent.ACTION_MOVE:
                 if(!tracking||decided||owner!=v)return;
-                if(e.getPointerCount()!=1||e.findPointerIndex(pointer)<0||!eligible(v)){resetGesture();return;}
+                // The full URL eligibility check still runs at both gesture boundaries.
+                if(e.getPointerCount()!=1||e.findPointerIndex(pointer)<0||!eligibleState(v)){resetGesture();return;}
                 dx=e.getRawX()-startX;dy=e.getRawY()-startY;
                 if(Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f){resetGesture();return;}
                 return;

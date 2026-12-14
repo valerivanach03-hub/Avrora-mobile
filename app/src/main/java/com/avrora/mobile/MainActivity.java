@@ -470,18 +470,65 @@ public class MainActivity extends Activity {
      item.addView(chevron,new LinearLayout.LayoutParams(dp(28),dp(32)));
      item.setOnClickListener(v->run.run());item.setFocusable(true);
  }
+ private void shieldStat(LinearLayout parent,String name,long count,boolean last){
+     LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setGravity(Gravity.CENTER);card.setPadding(dp(6),dp(10),dp(6),dp(10));
+     android.graphics.drawable.GradientDrawable surface=rounded(bg,16);surface.setStroke(dp(1),line);card.setBackground(surface);
+     TextView value=label(Long.toString(count),23,teal);value.setGravity(Gravity.CENTER);value.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);card.addView(value);
+     TextView caption=label(name,11,muted);caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(4),0,0);card.addView(caption,new LinearLayout.LayoutParams(-1,-2));
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(!last)lp.rightMargin=dp(7);parent.addView(card,lp);
+ }
+ private void shieldCheck(LinearLayout group,String glyph,String name,String description,String mark,int color){
+     LinearLayout item=settingsRow(group,glyph,name,description);item.setBackgroundColor(Color.TRANSPARENT);
+     TextView state=label(mark,17,color);state.setGravity(Gravity.CENTER);state.setContentDescription(mark.equals("✓")?"Включено":"Информация");
+     item.addView(state,new LinearLayout.LayoutParams(dp(26),dp(32)));
+ }
  void shieldSettings(){
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 2.7",this::settings);
-     TextView stats=label("Заблокировано за текущий запуск: "+shieldBlocked.get()+" запросов · "+popupBlocked.get()+" окон",14,teal);stats.setPadding(dp(6),dp(6),dp(6),dp(12));l.addView(stats);
-     TextView security=label("ЗАЩИТА БРАУЗЕРА",12,teal);security.setPadding(0,dp(8),0,dp(6));l.addView(security);
-     TextView checks=label("• Только HTTPS и проверка сертификатов\n• Safe Browsing: "+(Build.VERSION.SDK_INT>=26?"запрошена системная защита":"недоступно на этой версии Android")+"\n• Доступ сайтов к камере, микрофону и геолокации запрещён\n• Сторонние cookies и смешанный HTTP-контент заблокированы\n• Опасных ресурсов/ошибок TLS: "+unsafeBlocked.get(),13,fg);checks.setPadding(dp(6),0,dp(6),dp(12));l.addView(checks);
-     Switch pop=new Switch(this);pop.setText("Блокировать автоматические всплывающие окна");pop.setTextColor(fg);pop.setChecked(shieldPopups);pop.setPadding(0,dp(8),0,dp(8));pop.setOnCheckedChangeListener((w,on)->{shieldPopups=on;prefs.edit().putBoolean("shield_popups",on).apply();});l.addView(pop);
-     Switch cosmetic=new Switch(this);cosmetic.setText("Скрывать рекламные блоки");cosmetic.setTextColor(fg);cosmetic.setChecked(shieldCosmetic);cosmetic.setPadding(0,dp(8),0,dp(8));cosmetic.setOnCheckedChangeListener((w,on)->{shieldCosmetic=on;prefs.edit().putBoolean("shield_cosmetic",on).apply();if(current!=null&&active!=null)applyShieldCosmetics(current,active);});l.addView(cosmetic);
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 2.7",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));
+     l.removeViewAt(0);
+     LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
+     Button back=button("‹",()->{d.dismiss();settings();});back.setContentDescription("Назад");header.addView(back,new LinearLayout.LayoutParams(dp(44),dp(48)));
+     View titleIcon=new View(this);titleIcon.setForeground(new Glyph("shield"));header.addView(titleIcon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+     TextView title=label("Shield 2.7",23,fg);title.setPadding(dp(8),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));l.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
      String host=shieldHost(current==null?"":current.url);
-     if(!host.isEmpty()){Switch site=new Switch(this);site.setText("Защита на "+host);site.setTextColor(fg);site.setChecked(!shieldExceptions.contains(host));site.setEnabled(shield);site.setPadding(0,dp(8),0,dp(8));site.setOnCheckedChangeListener((w,on)->{HashSet<String> next=new HashSet<>(shieldExceptions);if(on)next.remove(host);else next.add(host);shieldExceptions=Collections.unmodifiableSet(next);prefs.edit().putStringSet("shield_exceptions",new HashSet<>(next)).apply();if(current!=null&&active!=null){applyShieldCosmetics(current,active);active.reload();}});l.addView(site);}
-     TextView note=label("Защита блокирует известные рекламные домены и URL рекламных систем, включая РСЯ. Полноэкранная и закреплённая реклама проверяется на всех сайтах; для поиска Яндекса, zaycev.net и новостных разделов Mail.ru действуют дополнительные правила. Окна по вашему нажатию разрешены, кроме слишком частых открытий. Защита HTTPS и разрешений действует независимо от рекламного фильтра. Если сайт работает неправильно, отключите Shield для него.",13,muted);note.setPadding(0,dp(12),0,dp(12));l.addView(note);
-     if(!shieldExceptions.isEmpty())action(l,"Сбросить исключения ("+shieldExceptions.size()+")",()->{shieldExceptions=Collections.emptySet();prefs.edit().remove("shield_exceptions").apply();d.dismiss();if(active!=null&&current!=null&&secureUrl(current.url))active.reload();shieldSettings();});
-     action(l,"Готово",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
+     LinearLayout hero=row();hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(dp(14),dp(14),dp(14),dp(14));
+     android.graphics.drawable.GradientDrawable heroBg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{shield?0xff123237:0xff20282b,bg});heroBg.setCornerRadius(dp(20));heroBg.setStroke(dp(1),shield?0x9955d6d5:line);hero.setBackground(heroBg);
+     View shieldIcon=new View(this);shieldIcon.setBackground(rounded(shield?0x2455d6d5:line,18));shieldIcon.setForeground(new Glyph("shield"));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(54),dp(54));iconLp.rightMargin=dp(12);hero.addView(shieldIcon,iconLp);
+     LinearLayout heroText=new LinearLayout(this);heroText.setOrientation(1);
+     TextView status=label(!shield?"Рекламный фильтр выключен":!host.isEmpty()&&shieldExceptions.contains(host)?"Для сайта есть исключение":"Рекламный фильтр активен",17,shield?teal:muted);heroText.addView(status);
+     TextView description=label("HTTPS и защита разрешений действуют независимо",12,muted);description.setPadding(0,dp(5),0,0);heroText.addView(description);hero.addView(heroText,new LinearLayout.LayoutParams(0,-2,1));
+     LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(5);hp.bottomMargin=dp(12);l.addView(hero,hp);
+     TextView session=label("Статистика за текущий запуск",13,muted);session.setPadding(dp(3),0,0,dp(8));l.addView(session);
+     LinearLayout stats=new LinearLayout(this);stats.setOrientation(0);stats.setBaselineAligned(false);
+     shieldStat(stats,"Запросы рекламы",shieldBlocked.get(),false);shieldStat(stats,"Всплывающие окна",popupBlocked.get(),false);shieldStat(stats,"Ресурсы / TLS",unsafeBlocked.get(),true);
+     l.addView(stats,new LinearLayout.LayoutParams(-1,dp(88)));
+     LinearLayout filters=settingsGroup(l,"Фильтры и блокировка");
+     settingsToggle(filters,"tab-count","Всплывающие окна","Блокировать автоматическое открытие",shieldPopups,on->{shieldPopups=on;prefs.edit().putBoolean("shield_popups",on).apply();});
+     settingsToggle(filters,"wallpaper","Рекламные блоки","Скрывать элементы рекламы на сайтах",shieldCosmetic,on->{shieldCosmetic=on;prefs.edit().putBoolean("shield_cosmetic",on).apply();if(current!=null&&active!=null)applyShieldCosmetics(current,active);});
+     if(!host.isEmpty()){
+         LinearLayout siteGroup=settingsGroup(l,"Текущий сайт");
+         LinearLayout item=settingsRow(siteGroup,"shield",host,shield?"Защита на этом сайте":"Сначала включите Shield");
+         Switch site=new Switch(this);site.setShowText(false);site.setContentDescription("Защита на "+host);site.setChecked(!shieldExceptions.contains(host));site.setEnabled(shield);
+         site.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{teal,muted}));
+         site.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0x6655d6d5,line}));
+         site.setOnCheckedChangeListener((w,on)->{HashSet<String> next=new HashSet<>(shieldExceptions);if(on)next.remove(host);else next.add(host);shieldExceptions=Collections.unmodifiableSet(next);prefs.edit().putStringSet("shield_exceptions",new HashSet<>(next)).apply();status.setText(on?"Рекламный фильтр активен":"Для сайта есть исключение");if(current!=null&&active!=null){applyShieldCosmetics(current,active);active.reload();}});
+         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(8);item.addView(site,sp);item.setOnClickListener(v->{if(site.isEnabled())site.setChecked(!site.isChecked());});
+     }
+     LinearLayout protection=settingsGroup(l,"Защита браузера");
+     shieldCheck(protection,"shield","HTTPS и сертификаты","Только защищённые соединения","✓",teal);
+     shieldCheck(protection,"shield","Safe Browsing",Build.VERSION.SDK_INT>=26?"Запрошена системная защита":"Недоступно на этой версии Android","i",muted);
+     shieldCheck(protection,"mic","Конфиденциальность","Камера, микрофон и геолокация запрещены","✓",teal);
+     shieldCheck(protection,"shield","Cookies и HTTP","Сторонние cookies и смешанный контент заблокированы","✓",teal);
+     LinearLayout details=settingsGroup(l,"Дополнительно");
+     LinearLayout about=settingsRow(details,"settings","О работе Shield","Фильтры, исключения и разрешения");
+     TextView expand=label("⌄",20,teal);expand.setGravity(Gravity.CENTER);about.addView(expand,new LinearLayout.LayoutParams(dp(28),dp(32)));
+     TextView note=label("Защита блокирует известные рекламные домены и URL рекламных систем, включая РСЯ. Полноэкранная и закреплённая реклама проверяется на всех сайтах; для поиска Яндекса, zaycev.net и новостных разделов Mail.ru действуют дополнительные правила. Окна по вашему нажатию разрешены, кроме слишком частых открытий. Защита HTTPS и разрешений действует независимо от рекламного фильтра. Если сайт работает неправильно, отключите Shield для него.",13,muted);
+     note.setPadding(dp(12),dp(2),dp(12),dp(14));note.setVisibility(View.GONE);details.addView(note);
+     about.setOnClickListener(v->{boolean open=note.getVisibility()!=View.VISIBLE;note.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?"⌃":"⌄");});about.setFocusable(true);
+     if(!shieldExceptions.isEmpty())settingsLink(details,"refresh","Сбросить исключения","Сайтов в списке: "+shieldExceptions.size(),()->{shieldExceptions=Collections.emptySet();prefs.edit().remove("shield_exceptions").apply();d.dismiss();if(active!=null&&current!=null&&secureUrl(current.url))active.reload();shieldSettings();});
+     Button done=button("Готово",d::dismiss);done.setTextSize(15);done.setGravity(Gravity.CENTER);
+     android.graphics.drawable.GradientDrawable doneBg=rounded(0x1955d6d5,16);doneBg.setStroke(dp(1),teal);done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),doneBg,null));
+     LinearLayout.LayoutParams dpDone=new LinearLayout.LayoutParams(-1,dp(46));dpDone.topMargin=dp(14);l.addView(done,dpDone);
+     d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
  private DownloadPanel downloadPanel;
  DownloadPanel downloads(){if(downloadPanel==null)downloadPanel=new DownloadPanel(this);return downloadPanel;}

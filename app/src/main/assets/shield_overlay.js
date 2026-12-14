@@ -33,8 +33,60 @@
   function siteMode(host,path){
     const h=String(host||"").toLowerCase().replace(/\.$/,"");
     if(h==="zaycev.net"||h.endsWith(".zaycev.net"))return "music";
-    if(/^(?:www\.)?yandex\.(?:ru|com|by|kz)$/.test(h)&&/^\/search(?:\/|$)/.test(path||""))return "search";
+    if(/^(?:(?:www\.|m\.)?yandex\.(?:ru|com|by|kz)|ya\.ru)$/.test(h)&&/^\/search(?:\/|$)/.test(path||""))return "search";
     return "";
+  }
+  // A separate filter for in-flow sponsored results; not an overlay heuristic.
+  const SEARCH_CARD='.serp-item,.Organic,li[data-fast-name],li[data-fast-subtype],div[id^="search-"] > div[class*="__card"],li.UniSearchList-Item';
+  const SEARCH_DIRECT='.serp-adv,.serp-adv-item,.serp-adv__all,.direct-item,.direct-wrapper,[data-fast-name="direct"],[data-fast-subtype="product_tiles_adv"]';
+  const SEARCH_MARK='.AdvLabel,.label_theme_direct,[data-testid="ad-label"],[data-test-id="ad-label"]';
+  function searchLabel(value){
+    const t=String(value||"").replace(/\s+/g," ").trim();
+    return /^(?:реклама|промо|спонсировано|sponsored|advertisement|яндекс[.\s]+директ)(?:\s*\d{1,2}\s*\+)?$/i.test(t)
+      ||/^(?:промо|реклама|спонсировано|sponsored)\s*[·•]\s*\S/i.test(t);
+  }
+  function searchAdLink(value){
+    try{
+      const u=new URL(value,"https://yandex.ru/");
+      const h=u.hostname.toLowerCase(),p=u.pathname.toLowerCase();
+      return /^https?:$/.test(u.protocol)&&(
+        /^(?:[^.]+\.)*(?:yabs\.yandex\.(?:ru|net|com)|an\.yandex\.(?:ru|net|com)|yandexadexchange\.net)$/.test(h)
+        ||/^(?:www\.)?yandex\.(?:ru|com|by|kz|net)$/.test(h)&&/^\/(?:ads\/|an\/(?:count|rtb)(?:\/|$)|adfox\/)/.test(p));
+    }catch(e){return false;}
+  }
+  function sponsoredCard(card){
+    if(card.matches(SEARCH_DIRECT)||card.querySelector(SEARCH_MARK))return true;
+    const nodes=card.querySelectorAll('span,small,div,p,[aria-label],[title]');
+    for(let i=0;i<Math.min(nodes.length,220);i++){
+      const n=nodes[i];
+      if(searchLabel(n.getAttribute("aria-label"))||searchLabel(n.getAttribute("title")))return true;
+      if(n.childElementCount<=2&&searchLabel(n.textContent))return true;
+    }
+    const lines=String(card.innerText||"").slice(0,3500).split(/\r?\n/);
+    if(lines.some(searchLabel))return true;
+    const links=card.querySelectorAll('a[href]');
+    for(let i=0;i<Math.min(links.length,24);i++)if(searchAdLink(links[i].getAttribute("href")))return true;
+    return false;
+  }
+  function searchTargets(root){
+    const out=new Set();
+    function safe(el){return el&&!el.matches('html,body,main,article,nav,header,footer,[role="main"],.serp-list')&&!el.querySelector('form,input,textarea,[role="search"]');}
+    const direct=root.querySelectorAll(SEARCH_DIRECT);
+    for(let i=0;i<Math.min(direct.length,180);i++){
+      const n=direct[i],card=n.closest(SEARCH_CARD)||n;
+      if(safe(card))out.add(card);
+    }
+    const cards=root.querySelectorAll(SEARCH_CARD);
+    for(let i=0;i<Math.min(cards.length,350);i++){
+      const card=cards[i];
+      // A card can contain an Organic sub-card. Hide the enclosing result
+      // rather than leaving its empty shell, but not a whole results list.
+      if(safe(card)&&sponsoredCard(card)){
+        const outer=card.parentElement&&card.parentElement.closest('.serp-item,li[data-fast-name],li[data-fast-subtype]');
+        out.add(safe(outer)&&!outer.querySelector('.serp-item .serp-item')?outer:card);
+      }
+    }
+    return out;
   }
   function alicePromo(text){
     const t=String(text||"").replace(/\s+/g," ").trim();
@@ -58,7 +110,7 @@
     if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&old.mode===mode&&typeof old.scan==="function"){old.scan();return;}
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
-    const hidden=new Map(),observedRoots=new Set();
+    const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
     let dead=false, timer=0, observer;
     function rememberHide(el){
       if(hidden.has(el)){
@@ -120,7 +172,9 @@
     }
     function scan(){
       timer=0;if(dead||!document.body||document.hidden)return;
-      for(const [el] of hidden){if(!el.isConnected)hidden.delete(el);else rememberHide(el);}
+      const searching=siteMode(location.hostname,location.pathname)==="search";
+      if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
+      for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
       const candidates=new Map();
       function parent(el){return el.parentElement||(el.getRootNode&&el.getRootNode().host)||null;}
       function add(el,hit){
@@ -146,6 +200,7 @@
       for(let i=0;i<roots.length&&i<16;i++){
         const root=roots[i];
         if(root!==document&&!observedRoots.has(root)){observer.observe(root,observerOptions);observedRoots.add(root);}
+        if(searching)for(const card of searchTargets(root)){if(!hidden.has(card)){rememberHide(card);if(hidden.has(card))searchHidden.add(card);}}
         const marked=root.querySelectorAll(selector);
         for(let n=0;n<Math.min(marked.length,350);n++)add(marked[n],false);
         if(mode||siteSpecific){
@@ -179,5 +234,5 @@
     }};
     queue();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets};
 })()

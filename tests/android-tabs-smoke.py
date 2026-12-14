@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Exercise real tab controls on an Android emulator via UIAutomator."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True, timeout=40)
+
+def find_node(value, attribute="text"):
+    for attempt in range(10):
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/avrora-smoke.xml")
+            root = ET.fromstring(adb("shell", "cat", "/sdcard/avrora-smoke.xml"))
+            for node in root.iter("node"):
+                if node.get(attribute) == value:
+                    return node
+        except (subprocess.SubprocessError, ET.ParseError):
+            pass
+        time.sleep(1)
+    raise AssertionError(f"UI element missing: {attribute}={value!r}")
+
+def tap(value, attribute="text"):
+    node = find_node(value, attribute)
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
+    time.sleep(1)
+
+def open_tabs(count):
+    tap("Вкладки", "content-desc")
+    find_node(f"Вкладки · {count}")
+
+def create_tabs():
+    for count in range(1, 4):
+        open_tabs(count)
+        tap("+ Новая вкладка")
+    open_tabs(4)
+    tap("Готово")
+
+def check_tabs():
+    open_tabs(4)
+    tap("Закрыть вкладку 4", "content-desc")
+    find_node("Вкладки · 3")
+    tap("Готово")
+    open_tabs(3)
+    tap("Готово")
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["create"]:
+        create_tabs()
+    elif sys.argv[1:] == ["verify"]:
+        check_tabs()
+    else:
+        raise SystemExit("use create or verify")
+    print("Tab UI check passed:", sys.argv[1])

@@ -114,5 +114,11 @@ final class PullRefreshWebView extends WebView {
         }
         return super.onTouchEvent(event);
     }
-    @Override protected void onDetachedFromWindow(){reset();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){
+        // The parent may be in removeAllViews(); avoid mutating its child list reentrantly.
+        TextView old=indicator;indicator=null;
+        if(old!=null){old.setVisibility(GONE);ViewParent parent=old.getParent();if(parent instanceof FrameLayout){FrameLayout f=(FrameLayout)parent;f.post(()->{if(old.getParent()==f)f.removeView(old);});}}
+        candidate=dragging=aborted=armed=false;pointer=-1;
+        super.onDetachedFromWindow();
+    }
 }

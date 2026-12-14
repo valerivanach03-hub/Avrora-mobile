@@ -88,14 +88,15 @@ console.log("Shield overlay classifier smoke tests passed");
 
  // Exercise the real scheduling code without needing a browser or wall-clock delays.
  {
-   let now=0,id=0,mutate;
+   let now=0,id=0,mutate,fullQueries=0;
    const pending=new Map(), listeners=new Map(), winListeners=new Map(), intervals=new Set(), observed=new Set();
-   const doc={hidden:false,documentElement:{},body:null,
+   const doc={hidden:false,documentElement:{},body:{},elementFromPoint:()=>null,
+     querySelectorAll:()=>{fullQueries++;return [];},
      addEventListener:(name,fn)=>listeners.set(name,fn),
      removeEventListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
    const win={addEventListener:(name,fn)=>winListeners.set(name,fn),
      removeEventListener:(name,fn)=>{if(winListeners.get(name)===fn)winListeners.delete(name);}};
-   const ctx={URL,document:doc,window:win,location:{hostname:"example.org",pathname:"/"},
+   const ctx={URL,document:doc,window:win,innerWidth:400,innerHeight:800,location:{hostname:"example.org",pathname:"/"},
      Date:{now:()=>now},
      setTimeout:(fn,delay)=>{const key=++id;pending.set(key,{fn,due:now+delay});return key;},
      clearTimeout:key=>pending.delete(key),setInterval:()=>{const key=++id;intervals.add(key);return key;},clearInterval:key=>intervals.delete(key),
@@ -111,6 +112,9 @@ console.log("Shield overlay classifier smoke tests passed");
    listeners.get("scroll")();doc.hidden=true;listeners.get("visibilitychange")();
    assert.deepEqual(due(),[]);assert.equal(intervals.size,0);assert.equal(observed.size,0);listeners.get("scroll")();assert.deepEqual(due(),[]);
    doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(due(),[390]);assert.equal(intervals.size,1);assert.equal(observed.has(doc.documentElement),true);
+   run();const beforeScroll=fullQueries;assert.ok(beforeScroll>0);
+   listeners.get("scroll")();run();assert.equal(fullQueries,beforeScroll,"scroll must not enumerate the DOM");
+   listeners.get("scroll")();mutate([{type:"childList",target:{}}]);run();assert.ok(fullQueries>beforeScroll,"mutation must upgrade queued scroll scan");
    win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);assert.equal(intervals.size,0);assert.equal(observed.size,0);
    console.log("Shield scheduler smoke tests passed");
  }

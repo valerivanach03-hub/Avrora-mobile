@@ -120,11 +120,14 @@
     const advisory=/Блокировщик\s+рекламы\s+и\s+VPN\s+лучше\s+выключить/i.test(t)&&/Они\s+могут\s+мешать\s+работе\s+RUTUBE/i.test(t);
     return install||advisory;
   }
-  function rutubePromoBox(text,rect,width,height,containsContent){
-    if(containsContent||!rutubePromo(text)||!rect||width<=0||height<=0)return false;
+  function rutubeGeometry(rect,width,height){
+    if(!rect||width<=0||height<=0)return false;
     const w=Math.min(rect.right,width)-Math.max(rect.left,0);
     const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
     return w>=width*.60&&h>=24&&h<=height*.26;
+  }
+  function rutubePromoBox(text,rect,width,height,containsContent){
+    return !containsContent&&rutubeGeometry(rect,width,height)&&rutubePromo(text);
   }
   function applyFilter(enabled,siteSpecific){
     const mode=siteMode(location.hostname,location.pathname);
@@ -180,22 +183,27 @@
       const rect=el.getBoundingClientRect();
       const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
-      const rutube=mode==="rutube"&&rutubePromoBox(el.innerText,rect,innerWidth,innerHeight,false);
+      const rutube=mode==="rutube"&&rutubeGeometry(rect,innerWidth,innerHeight)&&rutubePromo(el.innerText);
       // Reject impossible geometry before walking large descendant trees.
       if(!full&&!bottom&&!promo&&!rutube)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
       if(rutube&&!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe'))return true;
       if(!full&&!bottom&&!promo)return false;
       const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
-      const text=(el.innerText||"").trim();
-      let standalone;
-      if(mode==="search"&&aliceFloatingPromo(text,rect,innerWidth,innerHeight,topHit,positioned,!!el.querySelector('form,input,textarea,video,audio,.serp-item,.Organic')))return true;
-      if(mode==="music"&&full&&topHit){standalone=hasLabel(el);if(adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;}
+      let text,standalone;
+      // Read rendered text only when a text-based rule actually needs it.
+      // Known ad selectors and iframe checks need no innerText traversal.
+      if(mode==="search"&&promo&&(topHit||positioned)){
+        text=(el.innerText||"").trim();
+        if(aliceFloatingPromo(text,rect,innerWidth,innerHeight,topHit,positioned,!!el.querySelector('form,input,textarea,video,audio,.serp-item,.Organic')))return true;
+      }
+      if(mode==="music"&&full&&topHit){text=(el.innerText||"").trim();standalone=hasLabel(el);if(adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;}
       if((full||bottom)&&frameAd(el)&&(positioned||topHit))return true;
       if(!positioned||(!full&&!bottom))return false;
       if(el.matches(AD_SELECTOR+","+AD_FRAME)||el.querySelector(AD_SELECTOR+","+AD_FRAME))return true;
       if(siteSpecific&&el.matches(".trg-banners"))return true;
       // Avoid interpreting an entire application shell as an ad.
+      if(text===undefined)text=(el.innerText||"").trim();
       if(text.length>4000)return false;
       return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }

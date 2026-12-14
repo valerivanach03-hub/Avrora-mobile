@@ -165,6 +165,21 @@ public class ShieldSmokeTest {
         expect(DevicePerformancePolicy.shouldTrimHomes(1,1),false,"balanced tier retains one idle home");
         expect(DevicePerformancePolicy.shouldTrimHomes(1,2),false,"standard tier retains one idle home");
         expect(DevicePerformancePolicy.shouldTrimHomes(2,2),true,"excess idle home triggers reclamation");
+        NetworkDiagnostics counters=new NetworkDiagnostics();
+        expect(Double.isNaN(counters.snapshot().blockedPercent()),true,"no percentage without checked requests");
+        Thread[] workers=new Thread[4];
+        for(int i=0;i<workers.length;i++){
+            workers[i]=new Thread(()->{
+                for(int j=0;j<1000;j++){counters.allowed();counters.allowed();counters.blocked();counters.bypassed();}
+            });
+            workers[i].start();
+        }
+        for(Thread worker:workers)try{worker.join();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+        NetworkDiagnostics.Snapshot stats=counters.snapshot();
+        expect(stats.allowed==8000&&stats.blocked==4000&&stats.bypassed==4000,true,"concurrent request outcomes");
+        expect(stats.checked()==12000&&stats.observed()==16000,true,"bypassed requests excluded from checked total");
+        expect(Math.abs(stats.blockedPercent()-100d/3)<0.00001,true,"blocked share uses checked requests");
+        expect(counters.blockedCount()==4000,true,"Shield dashboard shares blocked counter");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

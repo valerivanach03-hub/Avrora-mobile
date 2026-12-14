@@ -40,16 +40,22 @@ final class DynamicChrome {
         FrameLayout.LayoutParams topParams=overlayParams(top,Gravity.TOP);
         FrameLayout.LayoutParams bottomParams=overlayParams(bottom,Gravity.BOTTOM);
         overlay=new FrameLayout(a){
-            @Override public boolean onInterceptTouchEvent(MotionEvent e){
-                if(lowerIntercept(e))return true;
-                return super.onInterceptTouchEvent(e);
-            }
-            @Override public boolean onTouchEvent(MotionEvent e){
+            @Override public boolean dispatchTouchEvent(MotionEvent e){
+                int action=e.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN)lowerGestureConsumed=false;
                 if(lowerGestureConsumed){
-                    if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)lowerGestureConsumed=false;
+                    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)lowerGestureConsumed=false;
                     return true;
                 }
-                return super.onTouchEvent(e);
+                // Observe the bottom gesture even if a nested WebView has
+                // requested that its parent not intercept scroll events.
+                if(lowerIntercept(e)){
+                    MotionEvent cancel=MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    try{super.dispatchTouchEvent(cancel);}finally{cancel.recycle();}
+                    return true;
+                }
+                return super.dispatchTouchEvent(e);
             }
         };
         overlay.setBackgroundColor(android.graphics.Color.TRANSPARENT);

@@ -79,6 +79,7 @@ final class DynamicChrome {
     void setReserved(boolean value,boolean security){
         reserved=value;securityReserved=security;
         updateContentInsets();
+        if(reserved||topInsetOpen)a.frame.setTranslationY(0f);
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
@@ -93,7 +94,7 @@ final class DynamicChrome {
         handle.setVisibility(View.VISIBLE);
     }
     private void hideHandle(){
-        handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);
+        handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);handle.setTranslationY(0f);
     }
     private boolean eligible(WebView v){
         return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
@@ -140,29 +141,38 @@ final class DynamicChrome {
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
     private void render(float fraction){
         openness=clamp(fraction);
-        // Do not resize WebView during the animation: Chromium may briefly
-        // expose an unpainted strip at the bottom while its surface resizes.
+        // Keep a full-size page during motion. Translate its surface together
+        // with the top toolbar so the page's top edge follows the toolbar.
+        // No per-frame WebView layout and no overlap with the address field.
+        float inset=topHeight+a.dp(2);
+        a.frame.setTranslationY(!reserved&&!topInsetOpen?inset*openness:0f);
         top.setTranslationY(-topHeight*(1f-openness));
-        // Morph in place; never translate the lower oval below the viewport.
-        bottom.setTranslationY(0f);
-        bottom.setScaleY(.67f+.33f*openness);
-        progress.setTranslationY(-topHeight*(1f-openness));
-        top.setAlpha(clamp(openness*1.20f));
-        bottom.setAlpha(clamp((openness-.24f)/.76f));
-        bottom.setScaleX(.30f+.70f*openness);
-        // Fade in the floating control only near the collapsed state.
-        float reveal=clamp((.40f-openness)/.40f);
+        progress.setTranslationY(-inset*(1f-openness));
+        top.setAlpha(openness);
+
+        // A short fade and small inward slide, rather than compressing icons
+        // or moving the oval outside the screen.
+        bottom.setTranslationY(-a.dp(8)*(1f-openness));
+        bottom.setScaleX(1f);bottom.setScaleY(1f);
+        bottom.setAlpha(openness);
+
+        float reveal=clamp((.75f-openness)/.75f);
         if(reveal>0f){
             if(handle.getVisibility()!=View.VISIBLE)showHandle();
-            handle.setAlpha(reveal);handle.setScaleX(.86f+.14f*reveal);handle.setScaleY(.86f+.14f*reveal);
+            handle.setAlpha(reveal);
+            handle.setScaleX(1f);handle.setScaleY(1f);
+            handle.setTranslationY(a.dp(6)*(1f-reveal));
         }else if(handle.getVisibility()==View.VISIBLE)hideHandle();
     }
     private void finish(boolean open){
-        render(open?1f:0f);
+        // Commit the final viewport size and clear the temporary translation
+        // in the same UI pass, keeping the page's top edge in place.
         topInsetOpen=open;updateContentInsets();
+        render(open?1f:0f);
+        a.frame.setTranslationY(0f);
         top.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
-        if(open)hideHandle();else {showHandle();handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);}
+        if(open)hideHandle();else {showHandle();handle.setAlpha(1f);handle.setTranslationY(0f);}
         hidden=!open;transitioning=false;
     }
     private void cancelMotion(){
@@ -173,16 +183,18 @@ final class DynamicChrome {
         if(closed)return;
         float target=open?1f:0f;
         cancelMotion();hidden=!open;transitioning=true;
-        // Reserve top space before revealing; release it only after hiding.
-        // Both directions use one viewport resize rather than one per frame.
-        if(open){topInsetOpen=true;updateContentInsets();}
+        // Use the full viewport for both directions during motion. At the
+        // start of collapse the translation compensates for the released
+        // inset; at the end of expansion the inset takes its place.
+        topInsetOpen=false;updateContentInsets();
+        render(openness);
         top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
         float distance=Math.abs(target-openness);
         if(distance<.001f){finish(open);return;}
         final int id=token;
         ValueAnimator anim=ValueAnimator.ofFloat(openness,target);motion=anim;
-        anim.setDuration(Math.max(80L,Math.round((open?460f:420f)*distance)));
-        anim.setInterpolator(new PathInterpolator(.33f,0f,.20f,1f));
+        anim.setDuration(Math.max(60L,Math.round((open?220f:190f)*distance)));
+        anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
         anim.addUpdateListener(value->{if(!closed&&id==token)render((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator animation){

@@ -98,6 +98,14 @@ public class ShieldSmokeTest {
             expect(ShieldRules.blockedRequest("ads.vk.com.example.org","/ads/"),false,"cached suffix boundary");
             expect(ShieldRules.blockedRequest(null,"/ads/"),false,"null host");
         }
+        expect(ChromeScrollPolicy.rejectPull(0,-24,12),true,"upward scroll never starts refresh");
+        expect(ChromeScrollPolicy.rejectPull(30,8,12),true,"horizontal gesture rejects refresh");
+        expect(ChromeScrollPolicy.rejectPull(2,8,12),false,"small vertical movement remains candidate");
+        expect(ChromeScrollPolicy.startPull(2,8,12),false,"small gesture does not refresh");
+        expect(ChromeScrollPolicy.startPull(2,24,12),true,"deliberate downward pull");
+        expect(ChromeScrollPolicy.startPull(24,30,12),false,"diagonal pull rejected");
+        expect(ChromeScrollPolicy.abortPull(40,20,12),true,"horizontal drift aborts refresh");
+        expect(ChromeScrollPolicy.abortPull(4,40,12),false,"vertical refresh remains armed");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

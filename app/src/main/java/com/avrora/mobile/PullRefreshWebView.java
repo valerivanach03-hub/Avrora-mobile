@@ -67,6 +67,14 @@ final class PullRefreshWebView extends WebView {
         hideIndicator();candidate=dragging=aborted=armed=false;pointer=-1;
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(a.dynamicChrome!=null)a.dynamicChrome.touch(this,event);
+        return super.dispatchTouchEvent(event);
+    }
+    @Override protected void onScrollChanged(int x,int y,int oldX,int oldY){
+        super.onScrollChanged(x,y,oldX,oldY);
+        if(a!=null&&a.dynamicChrome!=null)a.dynamicChrome.scrolled(this,y);
+    }
     @Override public boolean onTouchEvent(MotionEvent event){
         final int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){

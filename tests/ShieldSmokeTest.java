@@ -59,6 +59,12 @@ public class ShieldSmokeTest {
         expect(PhotoSearchUrl.result("https://yandex.com/images/search?cbir_id=")==null,true,"missing photo id");
         expect(PhotoSearchUrl.result("http://yandex.com/images/search?cbir_id=123")==null,true,"photo HTTPS required");
         expect(PhotoSearchUrl.result("https://yandex.com:444/images/search?cbir_id=123")==null,true,"photo port");
+        expect(ChromeScrollPolicy.decision(false,0,-45,35,36,24)==ChromeScrollPolicy.HIDE,true,"chrome hide after scroll");
+        expect(ChromeScrollPolicy.decision(false,0,-45,0,36,24)==ChromeScrollPolicy.NONE,true,"no hide on non scrolling page");
+        expect(ChromeScrollPolicy.decision(true,0,45,0,36,24)==ChromeScrollPolicy.SHOW,true,"chrome reveal on pull");
+        expect(ChromeScrollPolicy.decision(false,80,-45,40,36,24)==ChromeScrollPolicy.NONE,true,"ignore horizontal gesture");
+        expect(ChromeScrollPolicy.decision(false,0,-10,35,36,24)==ChromeScrollPolicy.NONE,true,"ignore tiny gesture");
+        expect(ChromeScrollPolicy.decision(true,0,-45,35,36,24)==ChromeScrollPolicy.NONE,true,"remain hidden while reading");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

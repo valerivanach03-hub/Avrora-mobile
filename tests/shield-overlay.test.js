@@ -83,6 +83,19 @@ assert.equal(filter.rutubePromoBox(rutubeApp,{left:0,top:0,right:400,bottom:56},
 assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,bottom:735},400,800,false),true);
 assert.equal(filter.rutubePromoBox(rutubeApp,{left:0,top:0,right:400,bottom:800},400,800,false),false);
 assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,bottom:735},400,800,true),false);
+const subscription="Смотрите в фоновом режиме с подпиской RUTUBE\nВнутри — видео без рекламы, просмотр без интернета и фоновый режим\nУзнать больше\nОформить";
+assert.equal(filter.rutubeSubscription(subscription),true);
+assert.equal(filter.rutubeSubscription("RUTUBE: видео без рекламы"),false);
+assert.equal(filter.rutubeSubscription("Войдите, чтобы продолжить просмотр"),false);
+assert.equal(filter.rutubeSubscriptionBox(subscription,{left:8,right:392,top:350,bottom:800},400,800,true,false),true);
+assert.equal(filter.rutubeSubscriptionBox(subscription,{left:8,right:392,top:350,bottom:800},400,800,false,false),false);
+assert.equal(filter.rutubeSubscriptionBox(subscription,{left:0,right:400,top:0,bottom:800},400,800,true,true),false);
+assert.equal(filter.rutubeSubscriptionBox(subscription,{left:8,right:392,top:720,bottom:780},400,800,true,false),false);
+const control=(attrs,textContent="")=>({getAttribute:k=>attrs[k]||null,textContent,click(){},disabled:false});
+const subscribe=control({"aria-label":"Оформить"}),close=control({"aria-label":"Закрыть"}),more=control({},"Узнать больше");
+assert.equal(filter.subscriptionClose({querySelectorAll:()=>[subscribe,more,close]}),close);
+assert.equal(filter.subscriptionClose({querySelectorAll:()=>[subscribe,more]}),null);
+assert.equal(filter.subscriptionClose({querySelectorAll:()=>[control({class:"modal-close"})]}).getAttribute("class"),"modal-close");
 console.log("Shield overlay classifier smoke tests passed");
 
 

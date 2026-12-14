@@ -51,8 +51,7 @@ final class DownloadPanel {
         if(manager==null){toast("Системная служба загрузок недоступна.");return;}
         String name=safeName(URLUtil.guessFileName(url,disposition,mime));
         String host=Uri.parse(url).getHost();
-        new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Скачать файл?").setMessage(name+"\n"+size(length)+"\nИсточник: "+host+"\nФайл будет загружен системой Android.")
-        .setNegativeButton("Отмена",null).setPositiveButton("Скачать",(x,y)->enqueue(url,agent,name)).show();
+        Dialog confirmation=DownloadConfirm.create(a,name,host,length,false,()->enqueue(url,agent,name));DownloadConfirm.show(a,confirmation);
     }
     private void enqueue(String url,String agent,String name){
         if(!valid(url))return;

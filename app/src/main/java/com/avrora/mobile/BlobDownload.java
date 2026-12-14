@@ -25,7 +25,7 @@ final class BlobDownload {
     private File file;
     private FileOutputStream out;
     private ProgressDialog progress;
-    private AlertDialog confirm;
+    private Dialog confirm;
     private boolean running;
     private final Runnable timeout=()->fail("Время загрузки истекло.");
     BlobDownload(MainActivity a,DownloadManager manager,Runnable finished){this.a=a;this.manager=manager;this.finished=finished;}
@@ -48,10 +48,8 @@ final class BlobDownload {
         // No file is written until the user accepts.
         String script="(function(){var k="+JSONObject.quote(key)+",u="+JSONObject.quote(url)+",o="+JSONObject.quote(origin)+";if(location.origin!==o)return false;var s={status:'waiting'};window[k]=s;function ready(b){if(!(b instanceof Blob)||b.size<1){s.status='empty';return;}if(b.size>"+LIMIT+"){s.status='large';return;}s.blob=b;s.size=b.size;s.mime=b.type;s.status='ready';}var kept=window.__avroraBlobCapture&&window.__avroraBlobCapture.take(u);if(kept){ready(kept);}else{fetch(u).then(function(r){if(!r.ok)throw Error();return r.blob();}).then(ready).catch(function(){s.status='unavailable';});}return true;})()";
         try{source.evaluateJavascript(script,null);}catch(RuntimeException e){fail("Не удалось прочитать временную ссылку.");return;}
-        confirm=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Скачать файл?")
-            .setMessage(name+"\nИсточник: "+Uri.parse(p).getHost()+"\nВременный файл страницы. Максимальный размер — 32 МБ.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Скачать",(x,y)->start()).create();
-        confirm.setOnDismissListener(x->{confirm=null;if(!running)cleanup();});confirm.show();
+        confirm=DownloadConfirm.create(a,name,Uri.parse(p).getHost(),length,true,this::start);
+        confirm.setOnDismissListener(x->{confirm=null;if(!running)cleanup();});DownloadConfirm.show(a,confirm);
     }
     private String cleanMime(String type){return type!=null&&type.matches("[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+")?type:"application/octet-stream";}
     private void start(){

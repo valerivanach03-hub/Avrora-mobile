@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
      Button done=button("Готово",d::dismiss);done.setTextSize(14);top.addView(done,new LinearLayout.LayoutParams(dp(88),dp(44)));outer.addView(top,new LinearLayout.LayoutParams(-1,-2));
      action(outer,"+ Новая вкладка",()->{d.dismiss();newTab();});
      ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
-     LinearLayout list=new LinearLayout(this);list.setOrientation(1);list.setGravity(Gravity.BOTTOM);scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
+     LinearLayout list=new LinearLayout(this);list.setOrientation(1);list.setGravity(Gravity.TOP);scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
      outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
      Runnable render=()->{
          list.removeAllViews();heading.setText("Вкладки · "+pages.size());
@@ -190,7 +190,7 @@ public class MainActivity extends Activity {
              TextView title=label(name,15,fg);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(0,dp(3),0,dp(2));info.addView(title,new LinearLayout.LayoutParams(-1,-2));
              TextView domain=label(site(w.url),12,muted);domain.setSingleLine(true);domain.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(domain,new LinearLayout.LayoutParams(-1,-2));
              header.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-             Button close=button("×",()->{});close.setTextSize(21);close.setContentDescription("Закрыть вкладку "+order);close.setOnClickListener(v->{int fromBottom=Math.max(0,list.getHeight()-scroll.getHeight()-scroll.getScrollY());closeTab(w);if(pages.isEmpty()||current==null){d.dismiss();return;}d.dismiss();tabMenuAt(fromBottom);});
+             Button close=button("×",()->{});close.setTextSize(21);close.setContentDescription("Закрыть вкладку "+order);close.setOnClickListener(v->{int fromTop=scroll.getScrollY();closeTab(w);if(pages.isEmpty()||current==null){d.dismiss();return;}d.dismiss();tabMenuAt(fromTop);});
              header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));card.addView(header,new LinearLayout.LayoutParams(-1,-2));
              ImageView img=new ImageView(this);img.setBackground(rounded(panel,12));img.setClipToOutline(true);img.setContentDescription("Превью вкладки "+order);
              android.graphics.Bitmap bm=previews.get(w);
@@ -201,7 +201,10 @@ public class MainActivity extends Activity {
          }
      };
      render.run();d.setContentView(outer);d.show();Window win=d.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);int h=aTabSheetHeight();win.setLayout(-1,h);}
-     final int fromBottom=tabScrollPosition;tabScrollPosition=0;scroll.post(()->scroll.scrollTo(0,Math.max(0,list.getHeight()-scroll.getHeight()-fromBottom)));
+     final int fromTop=tabScrollPosition;tabScrollPosition=0;
+     outer.setFocusableInTouchMode(true);outer.requestFocus();
+     scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){public void onLayoutChange(View view,int left,int top,int right,int bottom,int oldLeft,int oldTop,int oldRight,int oldBottom){scroll.removeOnLayoutChangeListener(this);scroll.scrollTo(0,Math.min(fromTop,Math.max(0,list.getHeight()-scroll.getHeight())));}});
+     scroll.post(()->scroll.scrollTo(0,Math.min(fromTop,Math.max(0,list.getHeight()-scroll.getHeight()))));
  }
  int tabScrollPosition=0;
  void tabMenuAt(int scrollY){tabScrollPosition=scrollY;tabMenu();}

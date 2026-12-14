@@ -9,6 +9,8 @@ public class MainActivity extends Activity {
  String s; android.graphics.Paint p=new android.graphics.Paint(3);
  Glyph(String s){this.s=s;}
  public void draw(android.graphics.Canvas c){c.save();c.translate(getBounds().exactCenterX(),getBounds().exactCenterY());c.scale(dp(24)/24f,dp(24)/24f);p.setColor(teal);p.setStrokeWidth(1.8f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);p.setStyle(android.graphics.Paint.Style.STROKE);android.graphics.Path a=new android.graphics.Path();switch(s){case "‹":a.moveTo(3,-7);a.lineTo(-4,0);a.lineTo(3,7);break;case "›":a.moveTo(-3,-7);a.lineTo(4,0);a.lineTo(-3,7);break;case "⌂":a.moveTo(-9,-1);a.lineTo(0,-9);a.lineTo(9,-1);a.lineTo(9,9);a.lineTo(-9,9);a.close();break;case "☰":for(int y=-6;y<=6;y+=6){a.moveTo(-9,y);a.lineTo(9,y);}break;case "+":a.moveTo(-7,0);a.lineTo(7,0);a.moveTo(0,-7);a.lineTo(0,7);break;case "mic":a.addRoundRect(-3.5f,-10f,3.5f,3f,3.5f,3.5f,android.graphics.Path.Direction.CW);a.moveTo(-7,-1);a.cubicTo(-7,8,7,8,7,-1);a.moveTo(0,6);a.lineTo(0,10);a.moveTo(-4,10);a.lineTo(4,10);break;
+ case "photo-add":a.addRoundRect(-10,-9,7,8,3,3,android.graphics.Path.Direction.CW);a.addCircle(2,-4,1.4f,android.graphics.Path.Direction.CW);a.moveTo(-9,4);a.lineTo(-4,-1);a.lineTo(1,4);a.moveTo(6,5);a.lineTo(12,5);a.moveTo(9,2);a.lineTo(9,8);break;
+ case "new-tab":a.addRoundRect(-9,-5,5,9,3,3,android.graphics.Path.Direction.CW);a.moveTo(-5,-5);a.lineTo(-5,-7);a.quadTo(-5,-10,-2,-10);a.lineTo(7,-10);a.quadTo(10,-10,10,-7);a.lineTo(10,2);a.quadTo(10,5,7,5);a.lineTo(5,5);break;
  case "shield":a.moveTo(0,-10);a.lineTo(8,-6);a.lineTo(8,1);a.quadTo(7,7,0,10);a.quadTo(-7,7,-8,1);a.lineTo(-8,-6);a.close();a.moveTo(-4,0);a.lineTo(-1,3);a.lineTo(4,-3);break;
  case "leaf":a.moveTo(-7,8);a.quadTo(-10,-5,9,-9);a.quadTo(10,9,-7,8);a.moveTo(-9,10);a.lineTo(4,-4);break;
  case "moon":a.moveTo(3,-9);a.cubicTo(-9,-12,-14,5,-3,9);a.cubicTo(2,11,8,7,9,3);a.cubicTo(-1,6,-5,-4,3,-9);a.close();break;
@@ -261,13 +263,33 @@ public class MainActivity extends Activity {
  Uri searchPhoto; Tab photoTab; boolean photoPickerOpen; PhotoSearch photoSearch;
  ValueCallback<Uri[]> fileCallback; WebView fileOwner; String fileOrigin; boolean webPickerOpen;
  void clearSearchPhoto(){searchPhoto=null;photoTab=null;}
+ private void photoMenuCard(LinearLayout parent,String iconName,String title,String description,boolean primary,Runnable action){
+     LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(12),dp(11),dp(10),dp(11));card.setMinimumHeight(dp(78));
+     android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{primary?(amoled()?0xff0d2325:0xff183139):panel,bg});
+     surface.setCornerRadius(dp(18));surface.setStroke(dp(1),primary?0x9955d6d5:line);
+     card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),surface,null));
+     View icon=new View(this);android.graphics.drawable.GradientDrawable tile=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff184346,0xff0c2024});tile.setCornerRadius(dp(14));tile.setStroke(dp(1),0x4455d6d5);icon.setBackground(tile);icon.setForeground(new Glyph(iconName));icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+     LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(46),dp(46));ip.rightMargin=dp(12);card.addView(icon,ip);
+     LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);
+     TextView name=label(title,16,teal);name.setMaxLines(2);labels.addView(name);
+     TextView subtitle=label(description,12,muted);subtitle.setPadding(0,dp(4),0,0);labels.addView(subtitle);
+     card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+     View arrow=new View(this);arrow.setForeground(new Glyph("›"));arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+     LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(dp(24),dp(32));ap.leftMargin=dp(5);card.addView(arrow,ap);
+     card.setContentDescription(title+". "+description);card.setFocusable(true);card.setOnClickListener(v->action.run());
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(card,lp);
+ }
  void imageSearchMenu(){
      if(destroying||current==null||photoPickerOpen||webPickerOpen||(photoSearch!=null&&photoSearch.busy()))return;
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Поиск по фотографии");
-     TextView note=label("Выберите снимок, чтобы найти похожие изображения в Яндекс Картинках.",14,muted);note.setPadding(0,0,0,dp(12));l.addView(note);
-     action(l,"＋ Выбрать фото из галереи",()->{d.dismiss();pickSearchPhoto();});
-     action(l,"Открыть новую вкладку",()->{d.dismiss();clearSearchPhoto();newTab();});
-     action(l,"Отмена",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Поиск по фотографии");l.setPadding(dp(16),dp(14),dp(16),dp(14));
+     android.graphics.drawable.GradientDrawable sheetBg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{amoled()?0xff0b171b:0xff15252d,panel});
+     sheetBg.setCornerRadius(dp(26));sheetBg.setStroke(dp(1),0x8055d6d5);l.setBackground(sheetBg);
+     TextView note=label("Выберите снимок, чтобы найти похожие изображения в Яндекс Картинках.",14,muted);note.setPadding(dp(2),0,dp(2),dp(16));l.addView(note);
+     photoMenuCard(l,"photo-add","Выбрать фото из галереи","Загрузить снимок для поиска",true,()->{d.dismiss();pickSearchPhoto();});
+     photoMenuCard(l,"new-tab","Открыть новую вкладку","Перейти к пустой вкладке",false,()->{d.dismiss();clearSearchPhoto();newTab();});
+     Button cancel=button("Отмена",d::dismiss);cancel.setTextSize(15);cancel.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+     cancel.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),rounded(Color.TRANSPARENT,14),rounded(Color.WHITE,14)));
+     l.addView(cancel,new LinearLayout.LayoutParams(-1,dp(46)));d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
  void pickSearchPhoto(){
      Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

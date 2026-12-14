@@ -1,0 +1,118 @@
+package com.avrora.mobile;
+
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.ViewParent;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+/** Refresh the current page only after a deliberate single-finger downward pull
+ * starting at the top of the WebView. Never intercept system edge navigation. */
+final class PullRefreshWebView extends WebView {
+    private final MainActivity a;
+    private final int slop, threshold, edge;
+    private float startX,startY;
+    private int pointer=-1;
+    private boolean candidate,dragging,aborted,armed;
+    private TextView indicator;
+
+    PullRefreshWebView(MainActivity activity){
+        super(activity);a=activity;
+        slop=Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(),a.dp(12));
+        threshold=a.dp(88);
+        edge=a.dp(24);
+    }
+
+    private boolean eligible(){
+        return !a.destroying&&!a.stopped&&a.active==this&&a.current!=null
+            &&a.current.web==this&&!a.current.showingHome&&a.current.securityError.isEmpty()
+            &&a.secureUrl(getUrl())&&getProgress()==100
+            &&getScrollY()<=0&&!canScrollVertically(-1);
+    }
+
+    private void updateIndicator(float distance){
+        boolean ready=distance>=threshold;
+        if(indicator==null){
+            ViewParent parent=getParent();
+            if(!(parent instanceof FrameLayout))return;
+            FrameLayout frame=(FrameLayout)parent;
+            TextView t=a.label("",13,a.teal);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(a.dp(16),a.dp(9),a.dp(16),a.dp(9));
+            GradientDrawable bg=a.rounded(a.amoled()?0xf2080d0f:0xf214212b,22);
+            bg.setStroke(a.dp(1),a.line);t.setBackground(bg);
+            t.setElevation(a.dp(5));t.setClickable(false);t.setFocusable(false);
+            t.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            lp.topMargin=a.dp(10);frame.addView(t,lp);indicator=t;
+        }
+        indicator.setText(ready?"↻  Отпустите для обновления":"↓  Потяните для обновления");
+        indicator.setTranslationY(Math.min(a.dp(32),Math.max(0,distance*.25f)));
+        armed=ready;
+    }
+
+    private void hideIndicator(){
+        if(indicator!=null){
+            ViewParent parent=indicator.getParent();
+            if(parent instanceof FrameLayout)((FrameLayout)parent).removeView(indicator);
+            indicator=null;
+        }
+    }
+
+    private void reset(){
+        hideIndicator();candidate=dragging=aborted=armed=false;pointer=-1;
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event){
+        final int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
+            candidate=eligible()&&startX>edge&&startX<getWidth()-edge;
+            boolean handled=super.onTouchEvent(event);
+            WebView.HitTestResult hit=getHitTestResult();
+            if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)candidate=false;
+            return handled;
+        }
+        if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){
+            candidate=false;
+            if(dragging){aborted=true;armed=false;hideIndicator();return true;}
+            return super.onTouchEvent(event);
+        }
+        if(action==MotionEvent.ACTION_MOVE&&(candidate||dragging)){
+            int index=event.findPointerIndex(pointer);
+            if(index<0){candidate=false;if(dragging){aborted=true;armed=false;hideIndicator();return true;}return super.onTouchEvent(event);}
+            float dx=event.getX(index)-startX,dy=event.getY(index)-startY;
+            if(!dragging){
+                if(!eligible()||event.getPointerCount()!=1||dy<-slop||Math.abs(dx)>slop&&Math.abs(dx)>Math.max(0,dy)*.65f){
+                    candidate=false;
+                }else if(dy>slop&&dy>Math.abs(dx)*1.6f){
+                    MotionEvent cancel=MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    try{super.onTouchEvent(cancel);}finally{cancel.recycle();}
+                    dragging=true;candidate=false;
+                }
+            }
+            if(dragging){
+                if(!eligible()||event.getPointerCount()!=1||Math.abs(dx)>Math.max(slop,Math.max(0,dy)*.8f)){aborted=true;armed=false;hideIndicator();}
+                if(!aborted)updateIndicator(Math.max(0,dy));
+                return true;
+            }
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            boolean consumed=dragging;
+            boolean refresh=action==MotionEvent.ACTION_UP&&dragging&&!aborted&&armed&&eligible()
+                &&event.getY()-startY>=threshold;
+            reset();
+            if(consumed){
+                if(refresh)reload();
+                return true;
+            }
+        }
+        return super.onTouchEvent(event);
+    }
+    @Override protected void onDetachedFromWindow(){reset();super.onDetachedFromWindow();}
+}

@@ -392,7 +392,7 @@ public class MainActivity extends Activity {
          &&(critical||t.loadStarted<0);
  }
  void trimBackground(boolean releaseWeb,boolean critical){
-     previews.evictAll();if(quickAccess!=null)quickAccess.trimCache();wallpaperCssId=-1;cachedWallpaperCss="";clearHomeHtml();historyItems=null;bookmarkItems=null;
+     previews.evictAll();clearWallpaperThumbs();if(quickAccess!=null)quickAccess.trimCache();wallpaperCssId=-1;cachedWallpaperCss="";clearHomeHtml();historyItems=null;bookmarkItems=null;
      if(root!=null&&root.getBackground()!=photoDrawable){photoBackdrop=null;photoDrawable=null;photoBackdropId=-1;}
      if(!eco||!releaseWeb)return;
      // Keep the most recently used background website during moderate pressure
@@ -409,7 +409,7 @@ public class MainActivity extends Activity {
      if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN){
          // A normal app switch is not a low-memory event. Retain a small
          // recent preview cache instead of forcing all thumbnails to regenerate.
-         previews.trimToSize(Math.max(1,previewLimit()/2));clearHomeHtml();
+         previews.trimToSize(Math.max(1,previewLimit()/2));clearWallpaperThumbs();clearHomeHtml();
          if(quickAccess!=null)quickAccess.trimCache();return;
      }
      boolean critical=level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE;
@@ -422,19 +422,38 @@ public class MainActivity extends Activity {
    InputStream wallpaperStream(int id,String ext) throws IOException {String name="wallpaper_"+id+ext;File local=new File(getFilesDir(),name);if(ext.equals(".jpg")&&local.isFile())return new FileInputStream(local);return getAssets().open(name);}
  String wallpaperData(int id){if(id<1||id>5)return "";for(String ext:new String[]{".jpg",".svg"}){try(InputStream in=wallpaperStream(id,ext);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return (ext.equals(".jpg")?"data:image/jpeg;base64,":"data:image/svg+xml;base64,")+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}catch(IOException ignored){}}return "";}
  void importWallpapers(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,704);}catch(ActivityNotFoundException e){Toast.makeText(this,"Нет приложения для выбора файла",Toast.LENGTH_SHORT).show();}}
- @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==PHOTO_PICK_REQUEST){receiveSearchPhoto(resultCode,data);return;}if(requestCode==WEB_FILE_REQUEST){receiveWebFile(resultCode,data);return;}if(requestCode==AvroraUpdater.INSTALL_PERMISSION){if(updater!=null)updater.permissionReturned();return;}if(requestCode!=704||resultCode!=RESULT_OK||data==null||data.getData()==null)return;try(InputStream input=getContentResolver().openInputStream(data.getData());java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(input)){java.util.Map<Integer,byte[]> found=new java.util.HashMap<>();java.util.zip.ZipEntry entry;int entries=0;while((entry=zip.getNextEntry())!=null){if(++entries>30)throw new IOException("Слишком много файлов");String name=entry.getName();if(!name.matches("wallpaper_[1-5]\\.jpg"))throw new IOException("Неверный файл");int id=name.charAt(10)-'0';if(found.containsKey(id))throw new IOException("Повтор файла");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=zip.read(buf))!=-1){if(out.size()+n>1000000)throw new IOException("Слишком большой файл");out.write(buf,0,n);}byte[] bytes=out.toByteArray();android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);if(!"image/jpeg".equals(opt.outMimeType)||opt.outWidth<1||opt.outHeight<1||opt.outWidth>2000||opt.outHeight>3000)throw new IOException("Неверное изображение");found.put(id,bytes);zip.closeEntry();}if(found.size()!=5)throw new IOException("Нужно пять изображений");for(int id=1;id<=5;id++){android.util.AtomicFile f=new android.util.AtomicFile(new File(getFilesDir(),"wallpaper_"+id+".jpg"));FileOutputStream stream=f.startWrite();try{stream.write(found.get(id));f.finishWrite(stream);}catch(IOException e){f.failWrite(stream);throw e;}}photoBackdrop=null;photoDrawable=null;photoBackdropId=-1;wallpaperCssId=-1;cachedWallpaperCss="";Toast.makeText(this,"Пять фотообоев добавлены",Toast.LENGTH_SHORT).show();home();wallpapers();}catch(Exception e){Toast.makeText(this,"Не удалось импортировать комплект обоев",Toast.LENGTH_LONG).show();}}
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==PHOTO_PICK_REQUEST){receiveSearchPhoto(resultCode,data);return;}if(requestCode==WEB_FILE_REQUEST){receiveWebFile(resultCode,data);return;}if(requestCode==AvroraUpdater.INSTALL_PERMISSION){if(updater!=null)updater.permissionReturned();return;}if(requestCode!=704||resultCode!=RESULT_OK||data==null||data.getData()==null)return;try(InputStream input=getContentResolver().openInputStream(data.getData());java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(input)){java.util.Map<Integer,byte[]> found=new java.util.HashMap<>();java.util.zip.ZipEntry entry;int entries=0;while((entry=zip.getNextEntry())!=null){if(++entries>30)throw new IOException("Слишком много файлов");String name=entry.getName();if(!name.matches("wallpaper_[1-5]\\.jpg"))throw new IOException("Неверный файл");int id=name.charAt(10)-'0';if(found.containsKey(id))throw new IOException("Повтор файла");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=zip.read(buf))!=-1){if(out.size()+n>1000000)throw new IOException("Слишком большой файл");out.write(buf,0,n);}byte[] bytes=out.toByteArray();android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);if(!"image/jpeg".equals(opt.outMimeType)||opt.outWidth<1||opt.outHeight<1||opt.outWidth>2000||opt.outHeight>3000)throw new IOException("Неверное изображение");found.put(id,bytes);zip.closeEntry();}if(found.size()!=5)throw new IOException("Нужно пять изображений");clearWallpaperThumbs();for(int id=1;id<=5;id++){android.util.AtomicFile f=new android.util.AtomicFile(new File(getFilesDir(),"wallpaper_"+id+".jpg"));FileOutputStream stream=f.startWrite();try{stream.write(found.get(id));f.finishWrite(stream);}catch(IOException e){f.failWrite(stream);throw e;}}photoBackdrop=null;photoDrawable=null;photoBackdropId=-1;wallpaperCssId=-1;cachedWallpaperCss="";Toast.makeText(this,"Пять фотообоев добавлены",Toast.LENGTH_SHORT).show();home();wallpapers();}catch(Exception e){Toast.makeText(this,"Не удалось импортировать комплект обоев",Toast.LENGTH_LONG).show();}}
   private int wallpaperCssId=-1;private String cachedWallpaperCss="";
   String wallpaperCss(){if(photoBackdrop!=null)return "background:transparent;min-height:100vh;";int id=prefs.getInt("wallpaper",0);if(wallpaperCssId==id)return cachedWallpaperCss;String u=wallpaperData(id);wallpaperCssId=id;return cachedWallpaperCss=u.isEmpty()?"":"background-image:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14)),url("+u+");background-size:cover;background-position:center;background-attachment:fixed;min-height:100vh;";}
+ // Keep only a small, byte-bounded cache of native previews. Fullscreen
+ // wallpaper decoding and website images are independent of this cache.
+ private final android.util.LruCache<Integer,android.graphics.Bitmap> wallpaperThumbs=
+     new android.util.LruCache<Integer,android.graphics.Bitmap>(4*1024*1024){
+         @Override protected int sizeOf(Integer id,android.graphics.Bitmap image){return image.getAllocationByteCount();}
+     };
+ private int wallpaperThumbTarget=-1;
+ private void clearWallpaperThumbs(){wallpaperThumbs.evictAll();wallpaperThumbTarget=-1;}
  android.graphics.Bitmap wallpaperThumbnail(int id){
+     if(id<1||id>5)return null;
+     refreshMemoryProfile();
+     int tier=effectiveRamTier(),budget=(tier==0?1:tier==1?2:4)*1024*1024;
+     if(wallpaperThumbs.maxSize()!=budget)wallpaperThumbs.resize(budget);
+     int target=Math.max(dp(220),dp(160));
+     if(wallpaperThumbTarget!=target){wallpaperThumbs.evictAll();wallpaperThumbTarget=target;}
+     android.graphics.Bitmap cached=wallpaperThumbs.get(id);if(cached!=null)return cached;
      android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
      options.inJustDecodeBounds=true;
      try(InputStream in=wallpaperStream(id,".jpg")){android.graphics.BitmapFactory.decodeStream(in,null,options);}catch(IOException ignored){return null;}
      if(options.outWidth<=0||options.outHeight<=0)return null;
-     int target=Math.max(dp(220),dp(160));int sample=1;
+     int sample=1;
      while(options.outWidth/(sample*2)>=target&&options.outHeight/(sample*2)>=target)sample*=2;
      options.inJustDecodeBounds=false;options.inSampleSize=sample;
      options.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
-     try(InputStream in=wallpaperStream(id,".jpg")){return android.graphics.BitmapFactory.decodeStream(in,null,options);}catch(IOException ignored){return null;}
+     try(InputStream in=wallpaperStream(id,".jpg")){
+         android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(in,null,options);
+         if(image!=null&&image.getAllocationByteCount()<=wallpaperThumbs.maxSize())wallpaperThumbs.put(id,image);
+         return image;
+     }catch(IOException ignored){return null;}
  }
  void wallpaperPhoto(FrameLayout frame,int id,android.graphics.Bitmap[] photos,ArrayList<WebView> fallbacks){
      if(id==0)return;
@@ -1037,6 +1056,7 @@ public class MainActivity extends Activity {
      diagnosticRow(resources,"Лимит Java heap",heapClassMb>0?heapClassMb+" МБ":"—",false);
      refreshMemoryProfile();
      diagnosticRow(resources,"Кэш превью",previewLimit()+" · "+previewWidth()+" px",false);
+     diagnosticRow(resources,"Кэш миниатюр обоев",String.format(java.util.Locale.US,"%.1f МБ",wallpaperThumbs.size()/1048576d),false);
      diagnosticRow(resources,"Давление на память",memoryPressureLevel==0?"Норма":memoryPressureLevel==1?"Повышенное":"Критическое",false);
      diagnosticRow(resources,"Сигналы нехватки памяти",Integer.toString(memoryPressureEvents),false);
      diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(ecoReleased),false);

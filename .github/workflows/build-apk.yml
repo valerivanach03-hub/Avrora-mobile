@@ -42,6 +42,8 @@ jobs:
           java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
       - name: Test fullscreen ad classifier
         run: node tests/shield-overlay.test.js
+      - name: Test multimedia blob retention
+        run: node tests/blob-capture.test.js
       - name: Build release APK
         run: |
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))

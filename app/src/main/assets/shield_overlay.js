@@ -188,6 +188,7 @@
       return Math.max(0,VIDEO_FULL_SCAN_GAP-(Date.now()-lastFullScan));
     }
     function mediaChanged(event){
+      if(dead||document.hidden||nativeBackground)return;
       const el=event.target;
       if(playingVideo(el))activeVideo=el;
       else if(activeVideo===el){activeVideo=null;queue();}

@@ -153,7 +153,71 @@ public class MainActivity extends Activity {
  void importWallpapers(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,704);}catch(ActivityNotFoundException e){Toast.makeText(this,"Нет приложения для выбора файла",Toast.LENGTH_SHORT).show();}}
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==PHOTO_PICK_REQUEST){receiveSearchPhoto(resultCode,data);return;}if(requestCode==WEB_FILE_REQUEST){receiveWebFile(resultCode,data);return;}if(requestCode==AvroraUpdater.INSTALL_PERMISSION){if(updater!=null)updater.permissionReturned();return;}if(requestCode!=704||resultCode!=RESULT_OK||data==null||data.getData()==null)return;try(InputStream input=getContentResolver().openInputStream(data.getData());java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(input)){java.util.Map<Integer,byte[]> found=new java.util.HashMap<>();java.util.zip.ZipEntry entry;int entries=0;while((entry=zip.getNextEntry())!=null){if(++entries>30)throw new IOException("Слишком много файлов");String name=entry.getName();if(!name.matches("wallpaper_[1-5]\\.jpg"))throw new IOException("Неверный файл");int id=name.charAt(10)-'0';if(found.containsKey(id))throw new IOException("Повтор файла");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=zip.read(buf))!=-1){if(out.size()+n>1000000)throw new IOException("Слишком большой файл");out.write(buf,0,n);}byte[] bytes=out.toByteArray();android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);if(!"image/jpeg".equals(opt.outMimeType)||opt.outWidth<1||opt.outHeight<1||opt.outWidth>2000||opt.outHeight>3000)throw new IOException("Неверное изображение");found.put(id,bytes);zip.closeEntry();}if(found.size()!=5)throw new IOException("Нужно пять изображений");for(int id=1;id<=5;id++){android.util.AtomicFile f=new android.util.AtomicFile(new File(getFilesDir(),"wallpaper_"+id+".jpg"));FileOutputStream stream=f.startWrite();try{stream.write(found.get(id));f.finishWrite(stream);}catch(IOException e){f.failWrite(stream);throw e;}}photoBackdrop=null;photoBackdropId=-1;Toast.makeText(this,"Пять фотообоев добавлены",Toast.LENGTH_SHORT).show();home();wallpapers();}catch(Exception e){Toast.makeText(this,"Не удалось импортировать комплект обоев",Toast.LENGTH_LONG).show();}}
   String wallpaperCss(){if(photoBackdrop!=null)return "background:transparent;min-height:100vh;";String u=wallpaperData(prefs.getInt("wallpaper",0));return u.isEmpty()?"":"background-image:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14)),url("+u+");background-size:cover;background-position:center;background-attachment:fixed;min-height:100vh;";}
- void wallpapers(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Обои",this::settings);String[] names={"Без обоев","Ночной лес","Горные вершины","Тихое озеро","Северное сияние","Ночной океан"};int selected=prefs.getInt("wallpaper",0);for(int i=0;i<names.length;i++){final int id=i;LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setBackground(rounded(bg,16));card.setPadding(dp(8),dp(8),dp(8),dp(8));if(i>0){WebView preview=new WebView(this);preview.setBackgroundColor(bg);preview.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='margin:0;background:#080e14 url("+wallpaperData(i)+") center/cover no-repeat;height:100vh'></body></html>","text/html","UTF-8",null);card.addView(preview,new LinearLayout.LayoutParams(-1,dp(100)));preview.setOnTouchListener((v,e)->{if(e.getAction()==android.view.MotionEvent.ACTION_UP){prefs.edit().putInt("wallpaper",id).apply();d.dismiss();home();}return true;});}Button choose=button(names[i]+(selected==i?"  ✓":""),()->{prefs.edit().putInt("wallpaper",id).apply();d.dismiss();home();});card.addView(choose,new LinearLayout.LayoutParams(-1,dp(48)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);l.addView(card,lp);}action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);}
+ android.graphics.Bitmap wallpaperThumbnail(int id){
+     android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+     options.inJustDecodeBounds=true;
+     try(InputStream in=wallpaperStream(id,".jpg")){android.graphics.BitmapFactory.decodeStream(in,null,options);}catch(IOException ignored){return null;}
+     if(options.outWidth<=0||options.outHeight<=0)return null;
+     int target=Math.max(dp(220),dp(160));int sample=1;
+     while(options.outWidth/(sample*2)>=target&&options.outHeight/(sample*2)>=target)sample*=2;
+     options.inJustDecodeBounds=false;options.inSampleSize=sample;
+     options.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
+     try(InputStream in=wallpaperStream(id,".jpg")){return android.graphics.BitmapFactory.decodeStream(in,null,options);}catch(IOException ignored){return null;}
+ }
+ void wallpapers(){
+     Dialog d=new Dialog(this);
+     LinearLayout l=sheet(d,"Обои",this::settings);l.setPadding(dp(16),dp(12),dp(16),dp(16));
+     String[] names={"Без обоев","Ночной лес","Горные вершины","Тихое озеро","Северное сияние","Ночной океан"};
+     int saved=prefs.getInt("wallpaper",0);final int selected=saved>=0&&saved<names.length?saved:0;
+     TextView note=label("Фон главного экрана",13,muted);note.setPadding(dp(2),0,0,dp(8));l.addView(note);
+     LinearLayout summary=row();summary.setGravity(Gravity.CENTER_VERTICAL);summary.setPadding(dp(12),dp(9),dp(12),dp(9));
+     android.graphics.drawable.GradientDrawable summaryBg=rounded(bg,14);summaryBg.setStroke(dp(1),line);summary.setBackground(summaryBg);
+     TextView currentName=label("Выбрано: "+names[selected],13,fg);summary.addView(currentName,new LinearLayout.LayoutParams(0,-2,1));
+     TextView tick=label("✓",18,teal);summary.addView(tick);
+     LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);summaryLp.bottomMargin=dp(12);l.addView(summary,summaryLp);
+     ArrayList<WebView> fallbackPreviews=new ArrayList<>();
+     LinearLayout pair=null;
+     for(int i=0;i<names.length;i++){
+         final int id=i;boolean chosen=id==selected;
+         if(i%2==0){pair=new LinearLayout(this);pair.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(10);l.addView(pair,rp);}
+         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(3),dp(3),dp(3),dp(3));
+         android.graphics.drawable.GradientDrawable outline=rounded(bg,18);outline.setStroke(dp(chosen?2:1),chosen?teal:line);
+         card.setBackground(outline);card.setClipToOutline(true);
+         FrameLayout preview=new FrameLayout(this);preview.setBackground(rounded(panel,14));preview.setClipToOutline(true);
+         if(id==0){
+             preview.setBackground(rounded(bg,14));
+             LinearLayout empty=new LinearLayout(this);empty.setOrientation(1);empty.setGravity(Gravity.CENTER);
+             View glyph=new View(this);glyph.setBackground(rounded(panel,16));glyph.setForeground(new Glyph("wallpaper"));empty.addView(glyph,new LinearLayout.LayoutParams(dp(46),dp(46)));
+             TextView plain=label("Стандартный фон",11,muted);plain.setGravity(Gravity.CENTER);plain.setPadding(dp(3),dp(8),dp(3),0);empty.addView(plain);
+             preview.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+         }else{
+             android.graphics.Bitmap thumb=wallpaperThumbnail(id);
+             if(thumb!=null){
+                 ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setImageBitmap(thumb);preview.addView(photo,new FrameLayout.LayoutParams(-1,-1));
+             }else{
+                 WebView fallback=new WebView(this){@Override public boolean dispatchTouchEvent(android.view.MotionEvent e){return false;}};
+                 fallback.setFocusable(false);fallback.setBackgroundColor(bg);fallback.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                 fallback.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='margin:0;background:#080e14 url("+wallpaperData(id)+") center/cover no-repeat;height:100vh'></body></html>","text/html","UTF-8",null);
+                 fallbackPreviews.add(fallback);preview.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
+             }
+         }
+         if(chosen){
+             TextView check=label("✓",16,bg);check.setGravity(Gravity.CENTER);check.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);check.setBackground(rounded(teal,14));
+             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.TOP|Gravity.END);cp.setMargins(dp(8),dp(8),dp(8),dp(8));preview.addView(check,cp);
+         }
+         card.addView(preview,new LinearLayout.LayoutParams(-1,dp(148)));
+         TextView name=label(names[id],14,chosen?teal:fg);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setPadding(dp(4),dp(4),dp(4),dp(4));card.addView(name,new LinearLayout.LayoutParams(-1,dp(44)));
+         card.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),null,rounded(Color.WHITE,18)));
+         card.setContentDescription(names[id]+(chosen?", выбрано":""));card.setSelected(chosen);card.setFocusable(true);
+         card.setOnClickListener(v->{prefs.edit().putInt("wallpaper",id).apply();d.dismiss();home();});
+         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i%2==0)lp.rightMargin=dp(5);else lp.leftMargin=dp(5);pair.addView(card,lp);
+     }
+     d.setOnDismissListener(dialog->{for(WebView w:fallbackPreviews){android.view.ViewParent parent=w.getParent();if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(w);w.destroy();}fallbackPreviews.clear();});
+     Button done=button("Готово",d::dismiss);done.setTextSize(15);done.setGravity(Gravity.CENTER);
+     android.graphics.drawable.GradientDrawable doneBg=rounded(bg,16);doneBg.setStroke(dp(1),line);done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),doneBg,null));
+     l.addView(done,new LinearLayout.LayoutParams(-1,dp(46)));
+     d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+ }
   android.graphics.Bitmap photoBackdrop; int photoBackdropId=-1;
  void updateBackdrop(boolean homePage){if(active==null)return;if(dynamicChrome!=null){boolean warning=current!=null&&!current.securityError.isEmpty();dynamicChrome.setReserved(homePage||warning,warning);}if(!homePage){root.setBackgroundColor(bg);active.setBackgroundColor(bg);return;}int id=prefs.getInt("wallpaper",0);if(photoBackdropId!=id){photoBackdrop=null;photoBackdropId=id;if(id>=1&&id<=5){try(InputStream in=wallpaperStream(id,".jpg")){photoBackdrop=android.graphics.BitmapFactory.decodeStream(in);}catch(IOException ignored){}}}if(photoBackdrop==null){root.setBackgroundColor(bg);active.setBackgroundColor(bg);return;}final android.graphics.Bitmap photo=photoBackdrop;root.setBackground(new android.graphics.drawable.Drawable(){final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);public void draw(android.graphics.Canvas c){android.graphics.Rect b=getBounds();float s=Math.max(b.width()/(float)photo.getWidth(),b.height()/(float)photo.getHeight());float x=b.centerX()-photo.getWidth()*s/2,y=b.centerY()-photo.getHeight()*s/2;c.drawBitmap(photo,null,new android.graphics.RectF(x,y,x+photo.getWidth()*s,y+photo.getHeight()*s),paint);c.drawColor(0x24000000);}public void setAlpha(int a){paint.setAlpha(a);}public void setColorFilter(android.graphics.ColorFilter f){paint.setColorFilter(f);}public int getOpacity(){return android.graphics.PixelFormat.OPAQUE;}});active.setBackgroundColor(Color.TRANSPARENT);}
  String logoData(){if(cachedLogo!=null)return cachedLogo;cachedLogo="";try(InputStream in=getResources().openRawResource(R.drawable.logo);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);cachedLogo=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}catch(IOException ignored){}return cachedLogo;}

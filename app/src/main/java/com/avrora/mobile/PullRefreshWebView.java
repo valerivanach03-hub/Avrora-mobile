@@ -79,7 +79,7 @@ final class PullRefreshWebView extends WebView {
         final int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
-            candidate=eligible()&&startX>edge&&startX<getWidth()-edge;
+            candidate=eligible()&&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&startX>edge&&startX<getWidth()-edge;
             boolean handled=super.onTouchEvent(event);
             WebView.HitTestResult hit=getHitTestResult();
             if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)candidate=false;

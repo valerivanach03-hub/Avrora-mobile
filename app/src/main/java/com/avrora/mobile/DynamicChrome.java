@@ -101,9 +101,10 @@ final class DynamicChrome {
     private boolean eligible(WebView v){
         return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
             &&!a.current.showingHome&&!a.current.homeRequested&&!a.current.url.isEmpty()&&a.current.securityError.isEmpty()
-            &&a.secureUrl(v.getUrl())&&v.getProgress()==100&&!a.address.hasFocus()
+            &&a.secureUrl(v.getUrl())&&!a.address.hasFocus()
             &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
     }
+    boolean allowsPullRefresh(){return !hidden&&!transitioning;}
     void touch(WebView v,MotionEvent e){
         if(v!=a.active)return;
         switch(e.getActionMasked()){
@@ -132,7 +133,7 @@ final class DynamicChrome {
         // Flinging or a page layout change must never hide the controls.
     }
     private void decide(int y){
-        int action=ChromeScrollPolicy.decision(hidden,dx,dy,y-startScroll,a.dp(36),a.dp(24));
+        int action=ChromeScrollPolicy.adaptiveDecision(hidden,dx,dy,y-startScroll,a.dp(36),a.dp(24),a.dp(72));
         if(action==ChromeScrollPolicy.NONE)return;
         decided=true;tracking=false;
         if(action==ChromeScrollPolicy.HIDE)hide();

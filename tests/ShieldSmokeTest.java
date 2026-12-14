@@ -65,6 +65,12 @@ public class ShieldSmokeTest {
         expect(ChromeScrollPolicy.decision(false,80,-45,40,36,24)==ChromeScrollPolicy.NONE,true,"ignore horizontal gesture");
         expect(ChromeScrollPolicy.decision(false,0,-10,35,36,24)==ChromeScrollPolicy.NONE,true,"ignore tiny gesture");
         expect(ChromeScrollPolicy.decision(true,0,-45,35,36,24)==ChromeScrollPolicy.NONE,true,"remain hidden while reading");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-80,0,36,24,72)==ChromeScrollPolicy.HIDE,true,"nested site vertical swipe");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-45,0,36,24,72)==ChromeScrollPolicy.NONE,true,"nested short swipe ignored");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,60,-80,0,36,24,72)==ChromeScrollPolicy.NONE,true,"nested diagonal ignored");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-42,30,36,24,72)==ChromeScrollPolicy.HIDE,true,"regular scrolling retained");
+        expect(ChromeScrollPolicy.adaptiveDecision(true,0,45,0,36,24,72)==ChromeScrollPolicy.SHOW,true,"reveal nested site");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,90,0,36,24,72)==ChromeScrollPolicy.NONE,true,"no hide on pull down");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

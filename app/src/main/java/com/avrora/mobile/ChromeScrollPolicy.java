@@ -9,4 +9,12 @@ final class ChromeScrollPolicy {
         if(!hidden&&dy<0&&scrollDelta>=scrollThreshold)return HIDE;
         return NONE;
     }
+    // A nested scroll container need not change WebView.getScrollY().
+    // A longer, clearly vertical gesture is a conservative fallback.
+    static int adaptiveDecision(boolean hidden,float dx,float dy,int scrollDelta,int threshold,int scrollThreshold,int nestedThreshold){
+        int direct=decision(hidden,dx,dy,scrollDelta,threshold,scrollThreshold);
+        if(direct!=NONE)return direct;
+        if(!hidden&&dy<=-nestedThreshold&&-dy>=Math.abs(dx)*1.8f)return HIDE;
+        return NONE;
+    }
 }

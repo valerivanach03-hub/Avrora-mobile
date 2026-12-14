@@ -157,6 +157,19 @@
     }
     return null;
   }
+  // A candidate can be reached from many overlapping viewport samples.
+  // Remember how much of its ancestor chain was already visited, while
+  // allowing a later hit-test to upgrade a selector-only candidate.
+  function addCandidate(candidates,coverage,el,hit,parent,boundary){
+    for(let remaining=12;el&&el!==boundary&&remaining>0;remaining--,el=parent(el)){
+      let seen=coverage.get(el);
+      if(!seen){seen=[0,0];coverage.set(el,seen);}
+      const slot=hit?1:0;
+      if(seen[slot]>=remaining||!hit&&seen[1]>=remaining)break;
+      seen[slot]=remaining;
+      if(!candidates.has(el)||hit)candidates.set(el,!!hit);
+    }
+  }
   function applyFilter(enabled,siteSpecific,background=false){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
@@ -203,15 +216,30 @@
         return !!doc.querySelector(AD_SELECTOR+","+AD_FRAME)||adText(text,siteSpecific,false)||mode==="music"&&adGrid(text,false)||mode==="search"&&alicePromo(text);
       }catch(e){return false;}
     }
-    function isAd(el,topHit){
+    // These measurements are valid only within a single synchronous scan.
+    // In particular, never reuse geometry after a modal has been dismissed.
+    function measure(el,facts){
+      let m=facts.get(el);
+      if(!m){
+        const style=getComputedStyle(el);
+        m={style,visible:visible(el,style),rect:null,text:undefined};
+        if(m.visible)m.rect=el.getBoundingClientRect();
+        facts.set(el,m);
+      }
+      return m;
+    }
+    function renderedText(el,m){
+      if(m.text===undefined)m.text=(el.innerText||"").trim();
+      return m.text;
+    }
+    function isAd(el,topHit,facts){
       if(!el||el===document.body||el===document.documentElement||hidden.has(el))return false;
       if(el.matches('html,body,main,article,nav,header,footer,[role="main"]'))return false;
-      const s=getComputedStyle(el);
-      if(!visible(el,s))return false;
-      const rect=el.getBoundingClientRect();
+      const m=measure(el,facts),s=m.style,rect=m.rect;
+      if(!m.visible)return false;
       const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
-      const rutube=mode==="rutube"&&rutubeGeometry(rect,innerWidth,innerHeight)&&rutubePromo(el.innerText);
+      const rutube=mode==="rutube"&&rutubeGeometry(rect,innerWidth,innerHeight)&&rutubePromo(renderedText(el,m));
       // Reject impossible geometry before walking large descendant trees.
       if(!full&&!bottom&&!promo&&!rutube)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
@@ -222,28 +250,29 @@
       // Read rendered text only when a text-based rule actually needs it.
       // Known ad selectors and iframe checks need no innerText traversal.
       if(mode==="search"&&promo&&(topHit||positioned)){
-        text=(el.innerText||"").trim();
+        text=renderedText(el,m);
         if(aliceFloatingPromo(text,rect,innerWidth,innerHeight,topHit,positioned,!!el.querySelector('form,input,textarea,video,audio,.serp-item,.Organic')))return true;
       }
-      if(mode==="music"&&full&&topHit){text=(el.innerText||"").trim();standalone=hasLabel(el);if(adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;}
+      if(mode==="music"&&full&&topHit){text=renderedText(el,m);standalone=hasLabel(el);if(adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;}
       if((full||bottom)&&frameAd(el)&&(positioned||topHit))return true;
       if(!positioned||(!full&&!bottom))return false;
       if(el.matches(AD_SELECTOR+","+AD_FRAME)||el.querySelector(AD_SELECTOR+","+AD_FRAME))return true;
       if(siteSpecific&&el.matches(".trg-banners"))return true;
       // Avoid interpreting an entire application shell as an ad.
-      if(text===undefined)text=(el.innerText||"").trim();
+      if(text===undefined)text=renderedText(el,m);
       if(text.length>4000)return false;
       return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }
     const dismissedSubscriptions=new WeakMap();
-    function dismissSubscription(el){
+    function dismissSubscription(el,facts){
       if(mode!=="rutube"||!el||hidden.has(el)||el.matches("html,body,"+SUB_CONTENT))return false;
-      const style=getComputedStyle(el),rect=el.getBoundingClientRect();
-      if(!visible(el,style)||!rect||rect.right-rect.left<innerWidth*.60||rect.bottom-rect.top<innerHeight*.24)return false;
+      const m=measure(el,facts),style=m.style,rect=m.rect;
+      if(!m.visible||!rect||rect.right-rect.left<innerWidth*.60||rect.bottom-rect.top<innerHeight*.24)return false;
       const positioned=["fixed","absolute","sticky"].includes(style.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
       if(!positioned)return false;
-      const text=(el.innerText||"").trim();
-      if(!rutubeSubscriptionBox(text,rect,innerWidth,innerHeight,positioned,!!el.querySelector(SUB_CONTENT)))return false;
+      if(el.querySelector(SUB_CONTENT))return false;
+      const text=renderedText(el,m);
+      if(!rutubeSubscriptionBox(text,rect,innerWidth,innerHeight,positioned,false))return false;
       // Use the site's own close action when available. It also removes
       // the backdrop, focus trap and any scroll lock.
       const close=subscriptionClose(el);
@@ -278,13 +307,9 @@
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
-      const candidates=new Map();
+      const candidates=new Map(),coverage=new Map();
       function parent(el){return el.parentElement||(el.getRootNode&&el.getRootNode().host)||null;}
-      function add(el,hit){
-        for(let i=0;el&&el!==document.body&&i<12;i++,el=parent(el)){
-          if(!candidates.has(el)||hit)candidates.set(el,hit||candidates.get(el));
-        }
-      }
+      function add(el,hit){addCandidate(candidates,coverage,el,hit,parent,document.body);}
       // Start from what is actually covering the screen, including overlays
       // whose class name is randomized or whose HTML already existed.
       for(const x of [.15,.5,.85])for(const y of (mode==="rutube"?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
@@ -330,9 +355,10 @@
       }
       }
       // Attempt native dismissal before generic hiding, so the modal backdrop is released.
-      if(mode==="rutube")for(const [el] of candidates)if(dismissSubscription(el))return;
+      const facts=new Map();
+      if(mode==="rutube")for(const [el] of candidates)if(dismissSubscription(el,facts))return;
       const hits=[];
-      for(const [el,topHit] of candidates){if(isAd(el,topHit))hits.push(el);}
+      for(const [el,topHit] of candidates){if(isAd(el,topHit,facts))hits.push(el);}
       // Prefer the ad container over its individual pieces, but not the main site.
       for(const el of hits){if(!hits.some(other=>other!==el&&other.contains(el)))rememberHide(el);}
     }
@@ -382,5 +408,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate};
 })()

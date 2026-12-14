@@ -88,6 +88,16 @@ public class ShieldSmokeTest {
         expect(ChromeScrollPolicy.adaptiveDecision(false,0,-70,50,56,32,96)==ChromeScrollPolicy.HIDE,true,"stable chrome deliberate scroll");
         expect(ChromeScrollPolicy.adaptiveDecision(true,0,70,0,56,32,96)==ChromeScrollPolicy.SHOW,true,"stable chrome deliberate reveal");
         expect(ChromeScrollPolicy.adaptiveDecision(false,0,-100,0,56,32,96)==ChromeScrollPolicy.HIDE,true,"stable chrome nested scroll");
+        // Repeated same-host requests must still inspect their individual paths.
+        for(int i=0;i<200;i++){
+            expect(ShieldRules.blockedRequest("WWW.YANDEX.RU.","/ADS/file.js"),true,"cached Yandex advertising path");
+            expect(ShieldRules.blockedRequest("WWW.YANDEX.RU.","/search/"),false,"cached host must not cache path");
+            expect(ShieldRules.blockedRequest("yastatic.net","/pcode/file.js"),true,"cached CDN advertisement");
+            expect(ShieldRules.blockedRequest("yastatic.net","/s3/font.woff2"),false,"cached CDN content");
+            expect(ShieldRules.blockedRequest("ads.vk.com",null),true,"blocked host needs no path");
+            expect(ShieldRules.blockedRequest("ads.vk.com.example.org","/ads/"),false,"cached suffix boundary");
+            expect(ShieldRules.blockedRequest(null,"/ads/"),false,"null host");
+        }
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

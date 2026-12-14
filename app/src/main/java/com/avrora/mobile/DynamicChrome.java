@@ -252,12 +252,13 @@ final class DynamicChrome {
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 lowerGestureConsumed=false;
+                lowerGestureCandidate=manualLower&&lowerOpen&&lowerMotion==null&&!closed
+                    &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
+                if(!lowerGestureCandidate){lowerStartedOnBar=false;break;}
                 lowerStartX=e.getX();lowerStartY=e.getY();
                 lowerStartedOnBar=bottom.getVisibility()==View.VISIBLE
                     &&lowerStartX>=bottom.getLeft()&&lowerStartX<bottom.getRight()
                     &&lowerStartY>=bottom.getTop()&&lowerStartY<bottom.getBottom();
-                lowerGestureCandidate=manualLower&&lowerOpen&&lowerMotion==null&&!closed
-                    &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
                 break;
             case MotionEvent.ACTION_MOVE:
                 if(lowerGestureCandidate){
@@ -293,15 +294,15 @@ final class DynamicChrome {
         if(v!=a.active)return;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                resetGesture();if(!eligible(v)||transitioning||android.os.SystemClock.uptimeMillis()-lastTopTransitionEnd<160L)return;
-                float x=e.getX();if(x<gestureEdge||x>v.getWidth()-gestureEdge)return;
+                resetGesture();if(transitioning||android.os.SystemClock.uptimeMillis()-lastTopTransitionEnd<160L)return;
+                float x=e.getX();if(x<gestureEdge||x>v.getWidth()-gestureEdge||!eligible(v))return;
                 WebView.HitTestResult hit=v.getHitTestResult();
                 if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)return;
                 owner=v;tracking=true;pointer=e.getPointerId(0);startX=e.getRawX();startY=e.getRawY();startScroll=v.getScrollY();return;
             case MotionEvent.ACTION_MOVE:
                 if(!tracking||decided||owner!=v)return;
                 // The full URL eligibility check still runs at both gesture boundaries.
-                if(e.getPointerCount()!=1||e.findPointerIndex(pointer)<0||!eligibleState(v)){resetGesture();return;}
+                if(e.getPointerCount()!=1||e.getPointerId(0)!=pointer||!eligibleState(v)){resetGesture();return;}
                 dx=e.getRawX()-startX;dy=e.getRawY()-startY;
                 if(Math.abs(dx)>gestureHorizontal&&Math.abs(dx)>Math.abs(dy)*1.3f){resetGesture();return;}
                 return;

@@ -49,8 +49,9 @@ final class AvroraUpdater {
     boolean startupCheckRequired(){
         try{return a.prefs.getLong("update_checked_build",-1L)!=installedCode();}catch(Exception e){return true;}
     }
+    void suspendRetries(){retryHandler.removeCallbacks(retryStartup);}
     void autoCheck(){
-        if(closed||!a.prefs.getBoolean("auto_update",true))return;
+        if(closed||!visible()||!a.prefs.getBoolean("auto_update",true))return;
         long last=a.prefs.getLong("update_checked",0),now=System.currentTimeMillis();
         if(!startupCheckRequired()&&last>0&&now>=last&&now-last<INTERVAL)return;
         check(false);
@@ -67,7 +68,13 @@ final class AvroraUpdater {
             catch(Exception e){error="Не удалось проверить обновления. Попробуйте позже.";}
             final Release r=release;final String err=error;final long checkedBuild=build;
             a.runOnUiThread(()->{
-                busy=false;if(closed||!visible())return;
+                busy=false;if(closed)return;
+                // A successful no-update result remains useful if the app was minimized.
+                // Do not cache an available update until its offer can be presented.
+                if(!visible()){
+                    if(err==null&&r==null){startupRetries=0;a.prefs.edit().putLong("update_checked",System.currentTimeMillis()).putLong("update_checked_build",checkedBuild).apply();}
+                    return;
+                }
                 if(err!=null){
                     if(manual)toast(err);
                     if(a.prefs.getBoolean("auto_update",true)&&startupCheckRequired()&&startupRetries<2){startupRetries++;retryHandler.postDelayed(retryStartup,15000L);}

@@ -199,8 +199,21 @@
       if(text.length>4000)return false;
       return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }
+    function pruneObservedRoots(){
+      let changed=false;
+      for(const root of observedRoots){
+        if(!root.host||!root.host.isConnected){observedRoots.delete(root);changed=true;}
+      }
+      if(changed){
+        // MutationObserver retains its observed targets until disconnected.
+        // Reattach only live trees so removed components can be collected.
+        observer.disconnect();observer.observe(document.documentElement,observerOptions);
+        for(const root of observedRoots)observer.observe(root,observerOptions);
+      }
+    }
     function scan(){
       timer=0;timerDue=0;if(dead||!document.body||document.hidden)return;
+      pruneObservedRoots();
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
@@ -284,7 +297,7 @@
       dead=true;observer.disconnect();clearTimeout(timer);clearInterval(interval);
       document.removeEventListener("visibilitychange",visibilityChanged);document.removeEventListener("scroll",queueScroll,true);window.removeEventListener("resize",queue);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}
-      hidden.clear();
+      hidden.clear();observedRoots.clear();searchHidden.clear();
     }};
     queue();
   }

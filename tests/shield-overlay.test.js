@@ -115,6 +115,17 @@ console.log("Shield overlay classifier smoke tests passed");
    run();const beforeScroll=fullQueries;assert.ok(beforeScroll>0);
    listeners.get("scroll")();run();assert.equal(fullQueries,beforeScroll,"scroll must not enumerate the DOM");
    listeners.get("scroll")();mutate([{type:"childList",target:{}}]);run();assert.ok(fullQueries>beforeScroll,"mutation must upgrade queued scroll scan");
+   const filterState=win.__avroraOverlayFilter;
+   filterState.setBackground(true);
+   assert.deepEqual(due(),[]);assert.equal(intervals.size,0);assert.equal(observed.size,0);
+   listeners.get("visibilitychange")();listeners.get("scroll")();mutate([{type:"childList",target:{}}]);
+   assert.deepEqual(due(),[],"native background cannot restart scans");
+   filterState.setBackground(false);
+   assert.equal(intervals.size,1);assert.equal(observed.has(doc.documentElement),true);assert.equal(due().length,1);run();
+   scheduler.applyFilter(true,false,true);
+   assert.equal(intervals.size,0);assert.deepEqual(due(),[]);
+   scheduler.applyFilter(true,false,false);
+   assert.equal(intervals.size,1);assert.equal(due().length,1);
    win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);assert.equal(intervals.size,0);assert.equal(observed.size,0);
    console.log("Shield scheduler smoke tests passed");
  }

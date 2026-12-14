@@ -142,11 +142,11 @@ public class MainActivity extends Activity {
  void home(){if(current==null||active==null)return;current.archivedBack.clear();current.resetNativeBack=false;clearSecurityError(current);current.homeRequested=true;active.stopLoading();current.navigationGeneration++;current.showingHome=true;current.url="";current.title="";current.quickRevision=quick().revision();saveSession();updateBackdrop(true);String logo64=logoData();active.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}body{margin:0;background:"+css(bg)+";color:"+css(fg)+";font-family:sans-serif;text-align:center;"+wallpaperCss()+"}.hero{padding:12vh 18px 24px}.hero>img{width:88px;height:88px;object-fit:contain;border-radius:22px}h1{font-size:30px;letter-spacing:7px;margin:22px 0 8px;color:"+css(teal)+"}p{font-size:13px;color:"+css(muted)+";line-height:1.6}.tag{color:"+css(teal)+";font-size:12px;letter-spacing:2px}.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;margin:26px auto;max-width:340px}.links a{min-width:0;text-decoration:none;color:"+css(fg)+";font-size:11px;line-height:1.35}.tile{display:grid;place-items:center;margin:0 auto 7px;width:48px;height:48px;background:"+css(panel)+";border:1px solid "+css(line)+";border-radius:15px;overflow:hidden;color:"+css(teal)+";font-size:28px}.tile img{display:block;width:46px;height:46px;border-radius:13px}.quick-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tile.add{background:"+(amoled()?"rgba(8,13,15,.62)":"rgba(20,33,43,.62)")+";border:1px dashed rgba(85,214,213,.65)}.foot{font-size:10px;letter-spacing:3px;color:"+css(muted)+";margin-top:30px}</style><body><div class='hero'><img src='data:image/png;base64,"+logo64+"'><h1>AVRORA</h1><div class='tag'>ULTRALIGHT MOBILE</div><p>Минимализм. Скорость. Комфорт.</p><div class='links'>"+shortcuts()+"</div><div class='foot'>AVRORA · 1.0.11</div></div></body></html>","text/html","UTF-8",null);address.setText("");}
  static final int PHOTO_PICK_REQUEST=708,WEB_FILE_REQUEST=709;
  static final String IMAGE_SEARCH="https://yandex.ru/images/search?rpt=imageview&source=landing";
- Uri searchPhoto; Tab photoTab; boolean photoPickerOpen;
+ Uri searchPhoto; Tab photoTab; boolean photoPickerOpen; PhotoSearch photoSearch;
  ValueCallback<Uri[]> fileCallback; WebView fileOwner; String fileOrigin; boolean webPickerOpen;
  void clearSearchPhoto(){searchPhoto=null;photoTab=null;}
  void imageSearchMenu(){
-     if(destroying||current==null||photoPickerOpen||webPickerOpen)return;
+     if(destroying||current==null||photoPickerOpen||webPickerOpen||(photoSearch!=null&&photoSearch.busy()))return;
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Поиск по фотографии");
      TextView note=label("Выберите снимок, чтобы найти похожие изображения в Яндекс Картинках.",14,muted);note.setPadding(0,0,0,dp(12));l.addView(note);
      action(l,"＋ Выбрать фото из галереи",()->{d.dismiss();pickSearchPhoto();});
@@ -173,8 +173,8 @@ public class MainActivity extends Activity {
          try(InputStream in=getContentResolver().openInputStream(u)){image=android.graphics.BitmapFactory.decodeStream(in,null,o);}
          runOnUiThread(()->{if(image==null)return;if(!d.isShowing()||destroying){image.recycle();return;}thumb[0]=image;preview.setImageBitmap(image);});
      }catch(Exception ignored){}},"avrora-photo-preview").start();
-     TextView note=label("Фото будет передано Яндексу только после подтверждения загрузки на странице поиска.",13,muted);note.setPadding(0,dp(12),0,dp(8));l.addView(note);
-     action(l,"Найти по фотографии",()->{d.dismiss();searchPhoto=u;photoTab=current;go(IMAGE_SEARCH);Toast.makeText(this,"Нажмите «Загрузить изображение» на странице поиска.",Toast.LENGTH_LONG).show();});
+     TextView note=label("Нажмите «Найти по фотографии», чтобы отправить выбранное фото в Яндекс Картинки и сразу открыть результаты. До 10 МБ.",13,muted);note.setPadding(0,dp(12),0,dp(8));l.addView(note);
+     action(l,"Найти по фотографии",()->{d.dismiss();clearSearchPhoto();if(photoSearch==null)photoSearch=new PhotoSearch(this);photoSearch.start(u);});
      action(l,"Выбрать другое фото",()->{d.dismiss();pickSearchPhoto();});action(l,"Отмена",d::dismiss);
      d.setOnDismissListener(x->{preview.setImageDrawable(null);if(thumb[0]!=null){thumb[0].recycle();thumb[0]=null;}});d.show();d.getWindow().setLayout(-1,-2);
  }
@@ -373,5 +373,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;if(active!=null)active.resumeTimers();for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;if(active!=null)active.resumeTimers();for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
 }

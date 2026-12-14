@@ -51,6 +51,14 @@ public class ShieldSmokeTest {
         java.util.ArrayList<String> retained=new java.util.ArrayList<>(java.util.Arrays.asList("https://yandex.ru/search/?text=music","https://zaycev.net/"));
         expect("https://yandex.ru/search/?text=music".equals(BackNavigation.popPrevious(retained,"https://zaycev.net/")),true,"retained back");
         expect(retained.isEmpty(),true,"retained consumed");
+        expect(PhotoSearchUrl.result("rpt=imageview&cbir_id=123%2F456")!=null,true,"photo search query");
+        expect(PhotoSearchUrl.result("https://yandex.ru/images/search?rpt=imageview&cbir_id=123")!=null,true,"photo search URL");
+        expect(PhotoSearchUrl.result("/images/search?cbir_id=123")!=null,true,"relative photo search URL");
+        expect(PhotoSearchUrl.result("https://yandex.ru.example.org/images/search?cbir_id=123")==null,true,"photo host boundary");
+        expect(PhotoSearchUrl.result("https://yandex.com/maps?cbir_id=123")==null,true,"photo path boundary");
+        expect(PhotoSearchUrl.result("https://yandex.com/images/search?cbir_id=")==null,true,"missing photo id");
+        expect(PhotoSearchUrl.result("http://yandex.com/images/search?cbir_id=123")==null,true,"photo HTTPS required");
+        expect(PhotoSearchUrl.result("https://yandex.com:444/images/search?cbir_id=123")==null,true,"photo port");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

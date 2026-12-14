@@ -98,6 +98,15 @@ if __name__ == "__main__":
         open_tabs(3)
         tap("Готово")
         print("Cache-only action preserves open tabs")
+        # A bounded lifecycle workload exercises WebView creation and destruction.
+        for _ in range(5):
+            open_tabs(3)
+            tap("+ Новая вкладка")
+            open_tabs(4)
+            tap("Закрыть вкладку 4", "content-desc")
+            find_node("Вкладки · 3")
+            tap("Готово")
+        print("Five tab creation and destruction cycles passed")
     else:
         raise SystemExit("use create, benchmark or verify")
     print("Tab UI check passed:", sys.argv[1])

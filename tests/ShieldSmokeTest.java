@@ -1,0 +1,28 @@
+package com.avrora.mobile;
+public class ShieldSmokeTest {
+    static void expect(boolean actual,boolean expected,String name){if(actual!=expected)throw new AssertionError(name);}
+    public static void main(String[] args){
+        expect(ShieldRules.blocked("doubleclick.net"),true,"ad domain");
+        expect(ShieldRules.blocked("sub.doubleclick.net"),true,"ad subdomain");
+        expect(ShieldRules.blocked("WWW.DOUBLECLICK.NET."),true,"case and trailing dot");
+        expect(ShieldRules.blocked("doubleclick.net.example.org"),false,"suffix boundary");
+        expect(ShieldRules.blocked("exampledoubleclick.net"),false,"prefix boundary");
+        expect(ShieldRules.blocked("yandex.ru"),false,"normal search host");
+        expect(ShieldRules.blocked("accounts.google.com"),false,"login host");
+        expect(ShieldRules.blocked("bat.bing.com"),true,"tracker");
+        expect(ShieldRules.blocked(null),false,"null");
+        expect(BrowserSecurity.validHttps("https://example.org/a?b=c"),true,"valid HTTPS");
+        expect(BrowserSecurity.validHttps("https://пример.рф/"),true,"internationalized domain");
+        expect(BrowserSecurity.validHttps("https://[::1]:443/"),true,"IPv6");
+        expect(BrowserSecurity.validHttps("http://example.org"),false,"cleartext");
+        expect(BrowserSecurity.validHttps("https://example.org@evil.org"),false,"userinfo");
+        expect(BrowserSecurity.validHttps("https://example.org\\@evil.org"),false,"backslash");
+        expect(BrowserSecurity.validHttps("https://%65xample.org"),false,"encoded authority");
+        expect(BrowserSecurity.validHttps("https://example.org:99999"),false,"port");
+        expect(BrowserSecurity.validHttps("https://example.org:"),false,"empty port");
+        expect(BrowserSecurity.validHttps("javascript:alert(1)"),false,"script scheme");
+        expect(BrowserSecurity.validHttps("file:///data/local"),false,"local file");
+        expect(BrowserSecurity.validHttps("https:///path"),false,"missing host");
+        System.out.println("Shield rule and URL smoke tests passed");
+    }
+}

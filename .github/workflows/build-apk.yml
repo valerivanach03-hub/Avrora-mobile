@@ -35,6 +35,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Test Shield and HTTPS rules
+        run: |
+          mkdir -p "$RUNNER_TEMP/avrora-shield-test"
+          javac -d "$RUNNER_TEMP/avrora-shield-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java tests/ShieldSmokeTest.java
+          java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
       - name: Build release APK
         run: |
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))

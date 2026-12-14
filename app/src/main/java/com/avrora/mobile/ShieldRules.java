@@ -9,7 +9,13 @@ final class ShieldRules {
         "adroll.com","taboola.com","outbrain.com","mgid.com","revcontent.com","propellerads.com",
         "popads.net","popcash.net","adsterra.com","exoclick.com","trafficjunky.net","adfox.ru",
         "an.yandex.ru","mc.yandex.ru","google-analytics.com","analytics.google.com","hotjar.com",
-        "hotjar.io","mouseflow.com","clarity.ms","mathtag.com","rlcdn.com","serving-sys.com","yieldmo.com","media.net"
+        "hotjar.io","mouseflow.com","clarity.ms","mathtag.com","rlcdn.com","serving-sys.com","yieldmo.com","media.net",
+        "adnxs-simple.com","lijit.com","smaato.net","smaato.com","inmobi.com","adcolony.com",
+        "applovin.com","unityads.unity3d.com","adition.com","adscale.de","adtech.de","adtechus.com",
+        "adsafeprotected.com","doubleverify.com","iasds01.com","teads.tv","spotxchange.com",
+        "indexexchange.com","sharethrough.com","33across.com","advertising.yahoo.com",
+        "bat.bing.com","stats.g.doubleclick.net"
+
     )));
     static String host(String input){
         if(input==null)return "";String h=input.toLowerCase(Locale.ROOT);

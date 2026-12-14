@@ -23,7 +23,9 @@ final class ShieldRules {
         return h.startsWith("www.")?h.substring(4):h;
     }
     static boolean blocked(String input){
-        String h=host(input);
+        return blockedHost(host(input));
+    }
+    private static boolean blockedHost(String h){
         while(!h.isEmpty()){
             if(DOMAINS.contains(h))return true;
             int dot=h.indexOf('.');if(dot<0)break;h=h.substring(dot+1);
@@ -47,12 +49,16 @@ final class ShieldRules {
     }
     static boolean filterPage(String url){return !verificationPage(url);}
     static boolean blockedRequest(String hostname,String path){
-        if(blocked(hostname))return true;
-        String h=host(hostname),p=path==null?"":path.toLowerCase(Locale.ROOT);
-        if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))
+        String h=host(hostname);
+        if(blockedHost(h))return true;
+        if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net")){
+            String p=path==null?"":path.toLowerCase(Locale.ROOT);
             return p.startsWith("/ads/")||p.startsWith("/an/count")||p.startsWith("/an/rtb")||p.startsWith("/adfox/");
-        if(matches(h,"yastatic.net"))
+        }
+        if(matches(h,"yastatic.net")){
+            String p=path==null?"":path.toLowerCase(Locale.ROOT);
             return p.startsWith("/pcode/")||p.startsWith("/partner-code-bundles/")||p.startsWith("/s3/adv/")||p.startsWith("/s3/yandex-ad-network/")||p.startsWith("/s3/rtb/")||p.startsWith("/safeframe/")||p.startsWith("/s3/ads/");
+        }
         return false;
     }
     static final String COSMETIC_CSS="ins.adsbygoogle,iframe[src*='doubleclick.net/'],iframe[src*='googlesyndication.com/'],[data-ad-client][data-ad-slot],div[id^='google_ads_iframe_'],div[id^='div-gpt-ad-'],[id^='yandex_rtb_'],[id^='yandex-rtb-'],[data-adfox-id],iframe[src*='yandexadexchange.net/'],iframe[src*='an.yandex.ru/'],iframe[src*='yandex.ru/ads/'],iframe[src*='yastatic.net/pcode/'],iframe[src*='adriver.ru/'],iframe[src*='adfox.ru/'],[id^='adfox_'],[id^='adfox-']{display:none!important;}";

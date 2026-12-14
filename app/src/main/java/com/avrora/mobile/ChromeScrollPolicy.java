@@ -4,6 +4,15 @@ package com.avrora.mobile;
 final class ChromeScrollPolicy {
     static final int NONE=0,HIDE=1,SHOW=2;
     static boolean hideLower(float dx,float dy,int threshold){return dy<=-threshold&&-dy>=Math.abs(dx)*1.6f;}
+    static boolean rejectPull(float dx,float dy,int slop){
+        return dy<-slop||Math.abs(dx)>slop&&Math.abs(dx)>Math.max(0,dy)*.65f;
+    }
+    static boolean startPull(float dx,float dy,int slop){
+        return dy>slop&&dy>Math.abs(dx)*1.6f;
+    }
+    static boolean abortPull(float dx,float dy,int slop){
+        return Math.abs(dx)>Math.max(slop,Math.max(0,dy)*.8f);
+    }
     static int decision(boolean hidden,float dx,float dy,int scrollDelta,int threshold,int scrollThreshold){
         if(Math.abs(dy)<threshold||Math.abs(dy)<Math.abs(dx)*1.5f)return NONE;
         if(hidden&&dy>0)return SHOW;

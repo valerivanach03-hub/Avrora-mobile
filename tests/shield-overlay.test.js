@@ -89,7 +89,7 @@ console.log("Shield overlay classifier smoke tests passed");
  // Exercise the real scheduling code without needing a browser or wall-clock delays.
  {
    let now=0,id=0,mutate;
-   const pending=new Map(), listeners=new Map(), winListeners=new Map();
+   const pending=new Map(), listeners=new Map(), winListeners=new Map(), intervals=new Set(), observed=new Set();
    const doc={hidden:false,documentElement:{},body:null,
      addEventListener:(name,fn)=>listeners.set(name,fn),
      removeEventListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
@@ -98,20 +98,20 @@ console.log("Shield overlay classifier smoke tests passed");
    const ctx={URL,document:doc,window:win,location:{hostname:"example.org",pathname:"/"},
      Date:{now:()=>now},
      setTimeout:(fn,delay)=>{const key=++id;pending.set(key,{fn,due:now+delay});return key;},
-     clearTimeout:key=>pending.delete(key),setInterval:()=>1,clearInterval:()=>{},
-     MutationObserver:class{constructor(fn){mutate=fn;}observe(){}disconnect(){}}};
+     clearTimeout:key=>pending.delete(key),setInterval:()=>{const key=++id;intervals.add(key);return key;},clearInterval:key=>intervals.delete(key),
+     MutationObserver:class{constructor(fn){mutate=fn;}observe(target){observed.add(target);}disconnect(){observed.clear();}}};
    const scheduler=vm.runInNewContext(fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8"),ctx);
    const due=()=>[...pending.values()].map(x=>x.due);
    const run=()=>{const [key,value]=pending.entries().next().value;now=value.due;pending.delete(key);value.fn();};
    scheduler.applyFilter(true,false);
-   assert.deepEqual(due(),[120]);run();
+   assert.deepEqual(due(),[120]);assert.equal(intervals.size,1);assert.equal(observed.has(doc.documentElement),true);run();
    listeners.get("scroll")();assert.deepEqual(due(),[360]);
    now=150;listeners.get("scroll")();assert.deepEqual(due(),[360]);
    mutate([{type:"childList",target:{}}]);assert.deepEqual(due(),[270]);run();
    listeners.get("scroll")();doc.hidden=true;listeners.get("visibilitychange")();
-   assert.deepEqual(due(),[]);listeners.get("scroll")();assert.deepEqual(due(),[]);
-   doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(due(),[390]);
-   win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);
+   assert.deepEqual(due(),[]);assert.equal(intervals.size,0);assert.equal(observed.size,0);listeners.get("scroll")();assert.deepEqual(due(),[]);
+   doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(due(),[390]);assert.equal(intervals.size,1);assert.equal(observed.has(doc.documentElement),true);
+   win.__avroraOverlayFilter.stop();assert.deepEqual(due(),[]);assert.equal(listeners.size,0);assert.equal(intervals.size,0);assert.equal(observed.size,0);
    console.log("Shield scheduler smoke tests passed");
  }
 

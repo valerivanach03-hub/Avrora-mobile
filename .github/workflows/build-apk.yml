@@ -50,6 +50,34 @@ jobs:
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}
         run: python3 .github/scripts/sign_apk.py
+      - name: Verify release contents and measure APK size
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess, zipfile
+          apk = next(pathlib.Path(".").glob("Avrora-Mobile-*.apk"))
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None, "Damaged APK"
+              names = set(z.namelist())
+              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js"}
+              required.update(f"assets/wallpaper_{i}.jpg" for i in range(1, 6))
+              assert required <= names, f"Missing APK entries: {required - names}"
+              dex = sum(i.compress_size for i in z.infolist() if re.fullmatch(r"classes[0-9]*\.dex", i.filename))
+              assets = sum(i.compress_size for i in z.infolist() if i.filename.startswith("assets/"))
+          aapt = pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/aapt"
+          badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+          expected = 1000 + int(os.environ["GITHUB_RUN_NUMBER"])
+          assert f"name='com.avrora.mobile' versionCode='{expected}'" in badging, "Package or version mismatch"
+          summary = f"### Release APK\n\n- APK: {apk.stat().st_size:,} bytes ({apk.stat().st_size / 1048576:.2f} MiB)\n- Compressed DEX: {dex:,} bytes\n- Compressed assets: {assets:,} bytes\n- Package and bundled resources verified.\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-R8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: Avrora-Mobile-APK

@@ -47,7 +47,31 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(teal);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);if(dynamicChrome!=null&&insets.isVisible(WindowInsets.Type.ime()))dynamicChrome.showImmediately();}else{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());}return insets;});if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().getInsetsController().setSystemBarsAppearance(0,24);}if(Build.VERSION.SDK_INT>=29){getWindow().setStatusBarContrastEnforced(false);getWindow().setNavigationBarContrastEnforced(false);}applyFullScreen(getWindow(),fullScreen);root.requestApplyInsets();
+ public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+     boolean keyboard=false,barsVisible=false;
+     if(Build.VERSION.SDK_INT>=30){
+         int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
+         android.graphics.Insets a=insets.getInsets(types);
+         keyboard=insets.isVisible(WindowInsets.Type.ime());
+         barsVisible=insets.isVisible(WindowInsets.Type.statusBars())||insets.isVisible(WindowInsets.Type.navigationBars());
+         setBrowserPadding(v,a.left,a.top,a.right,a.bottom);
+     }else{
+         int left=insets.getSystemWindowInsetLeft(),top=insets.getSystemWindowInsetTop(),right=insets.getSystemWindowInsetRight(),bottom=insets.getSystemWindowInsetBottom();
+         keyboard=bottom>insets.getStableInsetBottom()+dp(80);
+         int flags=getWindow().getDecorView().getSystemUiVisibility();
+         barsVisible=(flags&View.SYSTEM_UI_FLAG_FULLSCREEN)==0||(flags&View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)==0;
+         if(fullScreen){
+             left=top=right=0;if(!keyboard)bottom=0;
+             if(Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null){
+                 DisplayCutout cutout=insets.getDisplayCutout();left=cutout.getSafeInsetLeft();top=cutout.getSafeInsetTop();right=cutout.getSafeInsetRight();bottom=Math.max(bottom,cutout.getSafeInsetBottom());
+             }
+         }
+         setBrowserPadding(v,left,top,right,bottom);
+     }
+     if(keyboard&&dynamicChrome!=null)dynamicChrome.showImmediately();
+     if(fullScreen&&barsVisible&&!keyboard)scheduleFullscreenRehide();else cancelFullscreenRehide();
+     return insets;
+ });if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().getInsetsController().setSystemBarsAppearance(0,24);}if(Build.VERSION.SDK_INT>=29){getWindow().setStatusBarContrastEnforced(false);getWindow().setNavigationBarContrastEnforced(false);}applyFullScreen(getWindow(),fullScreen);root.requestApplyInsets();
  // Compact oval glass chrome: a single, uniform outline and independent icon opacity.
  int chromeColor=theme==2?0xb3040607:0xb314212b;
  int chromeOutline=theme==2?0x4055d6d5:0x5055d6d5;
@@ -146,6 +170,26 @@ public class MainActivity extends Activity {
  void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){capture(current);if(eco)active.onPause();}frame.removeAllViews();securityPanel=null;current=t;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));active.onResume();if(stopped&&eco)active.onPause();updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();address.setText(t.url);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());if(!t.securityError.isEmpty()){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty())home();else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision())home();else if(!eco){active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}saveSession();}
  void applyEco(){for(Tab t:pages){if(t.web==null)continue;if(eco&&(stopped||t!=current))t.web.onPause();else t.web.onResume();}if(active!=null){if(eco&&stopped)active.pauseTimers();else active.resumeTimers();}}
  private AvroraUpdater updater;
+ // Keep transient system overlays independent of the browser layout.
+ private boolean fullscreenRehidePending=false;
+ private final Runnable fullscreenRehide=()->{
+     fullscreenRehidePending=false;
+     if(!fullScreen||destroying||stopped||!hasWindowFocus()||root==null)return;
+     WindowInsets insets=root.getRootWindowInsets();
+     if(Build.VERSION.SDK_INT>=30&&insets!=null&&insets.isVisible(WindowInsets.Type.ime()))return;
+     if(Build.VERSION.SDK_INT<30&&insets!=null&&insets.getSystemWindowInsetBottom()>insets.getStableInsetBottom()+dp(80))return;
+     applyFullScreen(getWindow(),true);
+ };
+ private void setBrowserPadding(View view,int left,int top,int right,int bottom){
+     if(view.getPaddingLeft()!=left||view.getPaddingTop()!=top||view.getPaddingRight()!=right||view.getPaddingBottom()!=bottom)view.setPadding(left,top,right,bottom);
+ }
+ private void scheduleFullscreenRehide(){
+     if(root==null||fullscreenRehidePending||stopped||destroying||!hasWindowFocus())return;
+     fullscreenRehidePending=true;root.postDelayed(fullscreenRehide,1200L);
+ }
+ private void cancelFullscreenRehide(){
+     if(root!=null)root.removeCallbacks(fullscreenRehide);fullscreenRehidePending=false;
+ }
  private void applyFullScreen(Window window,boolean enabled){
      if(window==null)return;
      if(Build.VERSION.SDK_INT>=30){
@@ -155,12 +199,17 @@ public class MainActivity extends Activity {
          if(enabled)controller.hide(bars);else controller.show(bars);
      }else{
          View decor=window.getDecorView();int mask=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-         int flags=decor.getSystemUiVisibility();decor.setSystemUiVisibility(enabled?flags|mask:flags&~mask);
+         if(window==getWindow())mask|=View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+         int flags=decor.getSystemUiVisibility();int next=enabled?flags|mask:flags&~mask;if(flags!=next)decor.setSystemUiVisibility(next);
      }
  }
- @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&fullScreen)applyFullScreen(getWindow(),true);}
- @Override protected void onStart(){super.onStart();stopped=false;revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);updater.autoCheck();}
- @Override protected void onStop(){revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();applyEco();new Thread(()->CookieManager.getInstance().flush(),"avrora-cookie-flush").start();super.onStop();}
+ @Override public void onWindowFocusChanged(boolean hasFocus){
+     super.onWindowFocusChanged(hasFocus);
+     if(!hasFocus){cancelFullscreenRehide();return;}
+     if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
+ }
+ @Override protected void onStart(){super.onStart();stopped=false;if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);updater.autoCheck();}
+ @Override protected void onStop(){cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();applyEco();new Thread(()->CookieManager.getInstance().flush(),"avrora-cookie-flush").start();super.onStop();}
  void trimBackground(boolean releaseWeb){previews.evictAll();if(!eco||!releaseWeb)return;for(Tab t:pages){if(t!=current&&t.web!=null)release(t);}}
  @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)trimBackground(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND);}
  @Override public void onLowMemory(){super.onLowMemory();trimBackground(true);}
@@ -508,7 +557,7 @@ public class MainActivity extends Activity {
          dynamicNavigation=on;prefs.edit().putBoolean("dynamic_navigation",on).apply();revealChrome();
      });
      settingsToggle(appearance,"fullscreen","Полный экран","Скрыть системные панели Android",fullScreen,on->{
-         fullScreen=on;prefs.edit().putBoolean("full_screen",on).apply();applyFullScreen(getWindow(),on);applyFullScreen(d.getWindow(),on);if(root!=null)root.requestApplyInsets();
+         fullScreen=on;cancelFullscreenRehide();prefs.edit().putBoolean("full_screen",on).apply();applyFullScreen(getWindow(),on);applyFullScreen(d.getWindow(),on);if(root!=null)root.requestApplyInsets();
      });
      settingsLink(appearance,"moon","Тема оформления",amoled()?"Black AMOLED":"Dark",()->{d.dismiss();themeSettings();});
      settingsLink(appearance,"wallpaper","Обои","Фон главного экрана",()->{d.dismiss();wallpapers();});
@@ -698,5 +747,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;if(active!=null)active.resumeTimers();for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;if(active!=null)active.resumeTimers();for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
 }

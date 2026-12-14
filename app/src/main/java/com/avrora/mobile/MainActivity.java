@@ -9,6 +9,10 @@ public class MainActivity extends Activity {
  String s; android.graphics.Paint p=new android.graphics.Paint(3);
  Glyph(String s){this.s=s;}
  public void draw(android.graphics.Canvas c){c.save();c.translate(getBounds().exactCenterX(),getBounds().exactCenterY());c.scale(dp(24)/24f,dp(24)/24f);p.setColor(teal);p.setStrokeWidth(1.8f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);p.setStyle(android.graphics.Paint.Style.STROKE);android.graphics.Path a=new android.graphics.Path();switch(s){case "‹":a.moveTo(3,-7);a.lineTo(-4,0);a.lineTo(3,7);break;case "›":a.moveTo(-3,-7);a.lineTo(4,0);a.lineTo(-3,7);break;case "⌂":a.moveTo(-9,-1);a.lineTo(0,-9);a.lineTo(9,-1);a.lineTo(9,9);a.lineTo(-9,9);a.close();break;case "☰":for(int y=-6;y<=6;y+=6){a.moveTo(-9,y);a.lineTo(9,y);}break;case "+":a.moveTo(-7,0);a.lineTo(7,0);a.moveTo(0,-7);a.lineTo(0,7);break;case "mic":a.addRoundRect(-3.5f,-10f,3.5f,3f,3.5f,3.5f,android.graphics.Path.Direction.CW);a.moveTo(-7,-1);a.cubicTo(-7,8,7,8,7,-1);a.moveTo(0,6);a.lineTo(0,10);a.moveTo(-4,10);a.lineTo(4,10);break;
+ case "shield":a.moveTo(0,-10);a.lineTo(8,-6);a.lineTo(8,1);a.quadTo(7,7,0,10);a.quadTo(-7,7,-8,1);a.lineTo(-8,-6);a.close();a.moveTo(-4,0);a.lineTo(-1,3);a.lineTo(4,-3);break;
+ case "leaf":a.moveTo(-7,8);a.quadTo(-10,-5,9,-9);a.quadTo(10,9,-7,8);a.moveTo(-9,10);a.lineTo(4,-4);break;
+ case "moon":a.moveTo(3,-9);a.cubicTo(-9,-12,-14,5,-3,9);a.cubicTo(2,11,8,7,9,3);a.cubicTo(-1,6,-5,-4,3,-9);a.close();break;
+ case "wallpaper":a.addRoundRect(-10,-8,10,8,3,3,android.graphics.Path.Direction.CW);a.addCircle(4,-3,1.8f,android.graphics.Path.Direction.CW);a.moveTo(-9,5);a.lineTo(-3,-2);a.lineTo(3,5);a.moveTo(1,3);a.lineTo(5,0);a.lineTo(10,5);break;
  case "refresh":a.addArc(-8,-8,8,8,-40,300);a.moveTo(8,-9);a.lineTo(8,-2);a.lineTo(1,-2);break;
  case "bookmark-add":a.moveTo(-7,-9);a.lineTo(3,-9);a.lineTo(3,9);a.lineTo(-2,5);a.lineTo(-7,9);a.close();a.moveTo(6,-2);a.lineTo(12,-2);a.moveTo(9,-5);a.lineTo(9,1);break;
  case "bookmark":a.moveTo(-7,-9);a.lineTo(7,-9);a.lineTo(7,9);a.lineTo(0,4);a.lineTo(-7,9);a.close();break;
@@ -299,7 +303,75 @@ public class MainActivity extends Activity {
      for(int i=0;i<names.length;i++){final int value=values[i];action(l,names[i]+(selected==value?"  ✓":""),()->{d.dismiss();if(selected!=value){prefs.edit().putInt("theme",value).apply();recreate();}else settings();});}
      action(l,"Отмена",()->{d.dismiss();settings();});d.show();d.getWindow().setLayout(-1,-2);
  }
- void settings(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Настройки",this::menu);for(int i=0;i<2;i++){final int k=i;Switch sw=new Switch(this);sw.setText(i==0?"Shield 2.7 · блокировка рекламы":"Eco · экономия ресурсов");sw.setTextColor(fg);sw.setPadding(0,dp(12),0,dp(12));sw.setChecked(i==0?shield:eco);sw.setOnCheckedChangeListener((v,on)->{if(k==0)shield=on;else{eco=on;applyEco();}prefs.edit().putBoolean("shield",shield).putBoolean("eco",eco).apply();if(k==0&&current!=null&&active!=null)applyShieldCosmetics(current,active);});l.addView(sw);}Switch dynamic=new Switch(this);dynamic.setText("Динамическая панель навигации");dynamic.setTextColor(fg);dynamic.setPadding(0,dp(12),0,dp(12));dynamic.setChecked(dynamicNavigation);dynamic.setOnCheckedChangeListener((view,on)->{dynamicNavigation=on;prefs.edit().putBoolean("dynamic_navigation",on).apply();revealChrome();});l.addView(dynamic);action(l,"Настройки Shield 2.7",()->{d.dismiss();shieldSettings();});action(l,"Тема оформления",()->{d.dismiss();themeSettings();});action(l,"Обои",()->{d.dismiss();wallpapers();});action(l,"Обновление AVRORA",()->{d.dismiss();if(updater==null)updater=new AvroraUpdater(this);updater.settings();});action(l,"Готово",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);}
+ void settings(){
+     Dialog d=new Dialog(this);
+     LinearLayout l=sheet(d,"Настройки",this::menu);
+     l.setPadding(dp(16),dp(10),dp(16),dp(16));
+     LinearLayout protection=settingsGroup(l,"Защита и производительность");
+     settingsToggle(protection,"shield","Shield 2.7","Блокировка рекламы и всплывающих окон",shield,on->{
+         shield=on;prefs.edit().putBoolean("shield",on).apply();
+         if(current!=null&&active!=null)applyShieldCosmetics(current,active);
+     });
+     settingsLink(protection,"settings","Настройки Shield 2.7","Фильтры и исключения",()->{d.dismiss();shieldSettings();});
+     settingsToggle(protection,"leaf","Eco","Экономия ресурсов",eco,on->{
+         eco=on;applyEco();prefs.edit().putBoolean("eco",on).apply();
+     });
+     LinearLayout appearance=settingsGroup(l,"Интерфейс");
+     settingsToggle(appearance,"tab-count","Динамическая панель","Адаптивная навигация",dynamicNavigation,on->{
+         dynamicNavigation=on;prefs.edit().putBoolean("dynamic_navigation",on).apply();revealChrome();
+     });
+     settingsLink(appearance,"moon","Тема оформления",amoled()?"Black AMOLED":"Dark",()->{d.dismiss();themeSettings();});
+     settingsLink(appearance,"wallpaper","Обои","Фон главного экрана",()->{d.dismiss();wallpapers();});
+     LinearLayout app=settingsGroup(l,"Приложение");
+     settingsLink(app,"refresh","Обновление AVRORA","Проверка новой версии",()->{d.dismiss();if(updater==null)updater=new AvroraUpdater(this);updater.settings();});
+     Button done=button("Готово",d::dismiss);
+     done.setTextSize(15);done.setGravity(Gravity.CENTER);done.setMinimumHeight(0);done.setMinHeight(0);
+     android.graphics.drawable.GradientDrawable doneBg=rounded(bg,18);doneBg.setStroke(dp(1),line);
+     done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),doneBg,null));
+     LinearLayout.LayoutParams finish=new LinearLayout.LayoutParams(-1,dp(46));finish.topMargin=dp(12);l.addView(done,finish);
+     d.show();d.getWindow().setLayout(-1,-2);
+ }
+ private LinearLayout settingsGroup(LinearLayout parent,String name){
+     TextView title=new TextView(this);title.setText(name);title.setTextColor(teal);title.setTextSize(13);
+     title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
+     title.setPadding(dp(4),dp(10),dp(4),dp(7));parent.addView(title);
+     LinearLayout group=new LinearLayout(this);group.setOrientation(1);
+     android.graphics.drawable.GradientDrawable shape=rounded(bg,18);shape.setStroke(dp(1),line);
+     group.setBackground(shape);group.setClipToOutline(true);
+     parent.addView(group,new LinearLayout.LayoutParams(-1,-2));return group;
+ }
+ private LinearLayout settingsRow(LinearLayout group,String glyph,String name,String description){
+     if(group.getChildCount()>0){
+         View divider=new View(this);divider.setBackgroundColor(line);
+         LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(-1,dp(1));sep.leftMargin=dp(58);sep.rightMargin=dp(12);group.addView(divider,sep);
+     }
+     LinearLayout item=row();item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(10),dp(8),dp(10),dp(8));
+     item.setMinimumHeight(dp(58));item.setBackground(chromeRipple());
+     View icon=new View(this);icon.setBackground(rounded(panel,12));icon.setForeground(new Glyph(glyph));
+     icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+     LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(36),dp(36));ip.rightMargin=dp(10);item.addView(icon,ip);
+     LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);
+     TextView primary=new TextView(this);primary.setText(name);primary.setTextColor(fg);primary.setTextSize(15);
+     TextView secondary=new TextView(this);secondary.setText(description);secondary.setTextColor(muted);secondary.setTextSize(12);secondary.setPadding(0,dp(3),0,0);
+     labels.addView(primary);labels.addView(secondary);
+     item.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+     group.addView(item,new LinearLayout.LayoutParams(-1,-2));return item;
+ }
+ private void settingsToggle(LinearLayout group,String glyph,String name,String description,boolean checked,java.util.function.Consumer<Boolean> change){
+     LinearLayout item=settingsRow(group,glyph,name,description);
+     Switch sw=new Switch(this);sw.setContentDescription(name);sw.setChecked(checked);sw.setShowText(false);
+     sw.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{teal,muted}));
+     sw.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0x6655d6d5,line}));
+     sw.setOnCheckedChangeListener((view,on)->change.accept(on));
+     LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(8);item.addView(sw,sp);
+     item.setOnClickListener(v->sw.setChecked(!sw.isChecked()));
+ }
+ private void settingsLink(LinearLayout group,String glyph,String name,String description,Runnable run){
+     LinearLayout item=settingsRow(group,glyph,name,description);
+     View chevron=new View(this);chevron.setForeground(new Glyph("›"));chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+     item.addView(chevron,new LinearLayout.LayoutParams(dp(28),dp(32)));
+     item.setOnClickListener(v->run.run());item.setFocusable(true);
+ }
  void shieldSettings(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 2.7",this::settings);
      TextView stats=label("Заблокировано за текущий запуск: "+shieldBlocked.get()+" запросов · "+popupBlocked.get()+" окон",14,teal);stats.setPadding(dp(6),dp(6),dp(6),dp(12));l.addView(stats);

@@ -83,6 +83,11 @@ public class ShieldSmokeTest {
         expect(ChromeScrollPolicy.hideLower(0,45,36),false,"bottom downward swipe ignored");
         expect(ChromeScrollPolicy.hideLower(80,-45,36),false,"bottom horizontal swipe ignored");
         expect(ChromeScrollPolicy.hideLower(0,-12,36),false,"bottom short swipe ignored");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-30,80,56,32,96)==ChromeScrollPolicy.NONE,true,"stable chrome ignores tiny swipe");
+        expect(ChromeScrollPolicy.adaptiveDecision(true,0,45,0,56,32,96)==ChromeScrollPolicy.NONE,true,"stable chrome ignores short reverse");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-70,50,56,32,96)==ChromeScrollPolicy.HIDE,true,"stable chrome deliberate scroll");
+        expect(ChromeScrollPolicy.adaptiveDecision(true,0,70,0,56,32,96)==ChromeScrollPolicy.SHOW,true,"stable chrome deliberate reveal");
+        expect(ChromeScrollPolicy.adaptiveDecision(false,0,-100,0,56,32,96)==ChromeScrollPolicy.HIDE,true,"stable chrome nested scroll");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

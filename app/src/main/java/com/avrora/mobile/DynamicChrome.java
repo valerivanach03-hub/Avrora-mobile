@@ -16,7 +16,8 @@ final class DynamicChrome {
     private final View top,bottom;
     private final FrameLayout overlay;
     private final View progress;
-    private boolean reserved,securityReserved,topInsetOpen=true;
+    private boolean reserved,securityReserved;
+    private long lastTopTransitionEnd;
     private final int topHeight,bottomHeight;
     private ValueAnimator motion,lowerMotion;
     private float lowerOpenness=1f;
@@ -100,14 +101,15 @@ final class DynamicChrome {
     // toolbar floats even while leaving or entering Home; only a native
     // security warning needs a reserved bottom action area.
     void setReserved(boolean value,boolean security){
+        boolean changed=reserved!=value||securityReserved!=security;
         reserved=value;securityReserved=security;
-        updateContentInsets();
-        if(reserved||topInsetOpen)a.frame.setTranslationY(0f);
+        if(changed&&reserved&&(hidden||transitioning)){resetGesture();cancelMotion();finish(true);}
+        else updateContentInsets();
         syncLowerMode(false);
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
-        int t=(reserved||topInsetOpen)?topHeight+a.dp(2):0;
+        int t=reserved?topHeight+a.dp(2):Math.round((topHeight+a.dp(2))*openness);
         int b=securityReserved?bottomHeight:0;
         if(lp.topMargin!=t||lp.bottomMargin!=b){
             lp.topMargin=t;lp.bottomMargin=b;
@@ -142,12 +144,12 @@ final class DynamicChrome {
     private void renderLower(float value){
         lowerOpenness=clamp(value);
         bottom.setAlpha(lowerOpenness);
-        bottom.setTranslationY(-a.dp(8)*(1f-lowerOpenness));
+        bottom.setTranslationY(0f);
         bottom.setScaleX(1f);bottom.setScaleY(1f);
         float reveal=manualLower?1f-lowerOpenness:0f;
         if(reveal>0f){
             showHandle();handle.setAlpha(reveal);
-            handle.setTranslationY(a.dp(6)*(1f-reveal));
+            handle.setTranslationY(0f);
         }else hideHandle();
     }
     private void finishLower(boolean open){
@@ -163,7 +165,7 @@ final class DynamicChrome {
         bottom.setVisibility(View.VISIBLE);handle.setEnabled(false);
         float target=open?1f:0f;final int id=lowerToken;
         ValueAnimator anim=ValueAnimator.ofFloat(lowerOpenness,target);lowerMotion=anim;
-        anim.setDuration(Math.max(60L,Math.round((open?220f:190f)*Math.abs(target-lowerOpenness))));
+        anim.setDuration(Math.max(60L,Math.round((open?180f:160f)*Math.abs(target-lowerOpenness))));
         anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
         anim.addUpdateListener(value->{if(!closed&&id==lowerToken)renderLower((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
@@ -217,7 +219,7 @@ final class DynamicChrome {
         if(v!=a.active)return;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                resetGesture();if(!eligible(v)||transitioning)return;
+                resetGesture();if(!eligible(v)||transitioning||android.os.SystemClock.uptimeMillis()-lastTopTransitionEnd<160L)return;
                 float x=e.getX();if(x<a.dp(24)||x>v.getWidth()-a.dp(24))return;
                 WebView.HitTestResult hit=v.getHitTestResult();
                 if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)return;
@@ -227,21 +229,27 @@ final class DynamicChrome {
                 if(e.getPointerCount()!=1||e.findPointerIndex(pointer)<0||!eligible(v)){resetGesture();return;}
                 dx=e.getRawX()-startX;dy=e.getRawY()-startY;
                 if(Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f){resetGesture();return;}
-                decide(v.getScrollY());return;
+                return;
+            case MotionEvent.ACTION_UP:
+                // Wait for the deliberate swipe to finish. Changing the
+                // viewport while the finger is dragging causes visual jumps.
+                if(tracking&&owner==v&&eligible(v)){
+                    dx=e.getRawX()-startX;dy=e.getRawY()-startY;
+                    decide(v.getScrollY());
+                }
+                resetGesture();return;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_CANCEL:
-            case MotionEvent.ACTION_UP:
                 resetGesture();return;
         }
     }
     void scrolled(WebView v,int y){
-        if(v!=a.active||closed||transitioning)return;
-        if(tracking&&owner==v&&!decided&&eligible(v))decide(y);
-        // Flinging or a page layout change must never hide the controls.
+        // Do not change chrome from native scroll callbacks, inertia, or
+        // layout changes. Only a completed user gesture can change its state.
     }
     private void decide(int y){
-        int action=ChromeScrollPolicy.adaptiveDecision(hidden,dx,dy,y-startScroll,a.dp(36),a.dp(24),a.dp(72));
+        int action=ChromeScrollPolicy.adaptiveDecision(hidden,dx,dy,y-startScroll,a.dp(56),a.dp(32),a.dp(96));
         if(action==ChromeScrollPolicy.NONE)return;
         decided=true;tracking=false;
         if(action==ChromeScrollPolicy.HIDE)hide();
@@ -251,23 +259,19 @@ final class DynamicChrome {
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
     private void render(float fraction){
         openness=clamp(fraction);
-        // Keep a full-size page during motion. Translate its surface together
-        // with the top toolbar so the page's top edge follows the toolbar.
-        // No per-frame WebView layout and no overlap with the address field.
-        float inset=topHeight+a.dp(2);
-        a.frame.setTranslationY(!reserved&&!topInsetOpen?inset*openness:0f);
+        // Animate a single top inset, not the entire page's translation.
+        // The bottom edge and all lower chrome remain anchored throughout.
+        a.frame.setTranslationY(0f);
+        updateContentInsets();
         top.setTranslationY(-topHeight*(1f-openness));
-        progress.setTranslationY(-inset*(1f-openness));
+        progress.setTranslationY(-(topHeight+a.dp(2))*(1f-openness));
         top.setAlpha(openness);
-
-        // Lower chrome is rendered only by its explicit button or hide gesture.
     }
     private void finish(boolean open){
-        topInsetOpen=open;updateContentInsets();
         render(open?1f:0f);
-        a.frame.setTranslationY(0f);
         top.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         hidden=!open;transitioning=false;
+        lastTopTransitionEnd=android.os.SystemClock.uptimeMillis();
     }
     private void cancelMotion(){
         ++token;
@@ -277,17 +281,15 @@ final class DynamicChrome {
         if(closed)return;
         float target=open?1f:0f;
         cancelMotion();hidden=!open;transitioning=true;
-        // Use the full viewport for both directions during motion. At the
-        // start of collapse the translation compensates for the released
-        // inset; at the end of expansion the inset takes its place.
-        topInsetOpen=false;updateContentInsets();
+        // Start from the current visual state without a sudden viewport
+        // resize. The inset follows the same easing as the upper toolbar.
         render(openness);
         top.setVisibility(View.VISIBLE);
         float distance=Math.abs(target-openness);
         if(distance<.001f){finish(open);return;}
         final int id=token;
         ValueAnimator anim=ValueAnimator.ofFloat(openness,target);motion=anim;
-        anim.setDuration(Math.max(60L,Math.round((open?220f:190f)*distance)));
+        anim.setDuration(Math.max(60L,Math.round((open?200f:180f)*distance)));
         anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
         anim.addUpdateListener(value->{if(!closed&&id==token)render((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
@@ -308,7 +310,7 @@ final class DynamicChrome {
     }
     void showImmediately(){
         if(closed)return;
-        resetGesture();cancelMotion();finish(true);syncLowerMode(false);
+        resetGesture();if(hidden||transitioning||openness<1f){cancelMotion();finish(true);}else updateContentInsets();syncLowerMode(false);
     }
     void close(){showImmediately();cancelLower();closed=true;}
 }

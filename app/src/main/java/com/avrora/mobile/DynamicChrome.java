@@ -59,7 +59,8 @@ final class DynamicChrome {
         // in the root layout: it must never reserve a full-width strip.
         handle.setElevation(0f);handle.setStateListAnimator(null);handle.setClipToOutline(true);
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(a.dp(76),a.dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-        hp.bottomMargin=a.dp(6);overlay.addView(handle,hp);
+        // Keep the reveal control above common fixed website bottom menus.
+        hp.bottomMargin=a.dp(80);overlay.addView(handle,hp);
         handle.setVisibility(View.INVISIBLE);
     }
     private int slotHeight(View v){

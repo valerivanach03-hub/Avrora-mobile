@@ -84,6 +84,27 @@ jobs:
           path: Avrora-Mobile-*.apk
           if-no-files-found: error
 
+      - name: Enable KVM for Android release smoke test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch signed APK on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tests/android-release-smoke.sh
+      - name: Upload Android smoke-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-Android-smoke
+          path: build-smoke/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Publish signed update to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

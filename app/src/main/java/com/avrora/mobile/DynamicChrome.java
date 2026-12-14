@@ -26,6 +26,10 @@ final class DynamicChrome {
     private int lowerToken;
     private float openness=1f;
     private final Button handle;
+    private static final long HANDLE_IDLE_MS=2000L;
+    private boolean handleTouching;
+    private int handleToken;
+    private final Runnable handleIdle=this::fadeIdleHandle;
     private final AccessibilityManager accessibility;
     private boolean hidden,transitioning,closed,tracking,decided;
     private int token,startScroll,pointer=-1;
@@ -43,7 +47,12 @@ final class DynamicChrome {
         overlay=new FrameLayout(a){
             @Override public boolean dispatchTouchEvent(MotionEvent e){
                 int action=e.getActionMasked();
-                if(action==MotionEvent.ACTION_DOWN)lowerGestureConsumed=false;
+                if(action==MotionEvent.ACTION_DOWN){
+                    lowerGestureConsumed=false;
+                    handleTouching=true;
+                    overlay.removeCallbacks(handleIdle);
+                }
+                try{
                 if(lowerGestureConsumed){
                     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)lowerGestureConsumed=false;
                     return true;
@@ -58,6 +67,15 @@ final class DynamicChrome {
                     return true;
                 }
                 return super.dispatchTouchEvent(e);
+                }finally{
+                    // Reveal after dispatch so the first tap on a hidden
+                    // button's old position remains a normal website tap.
+                    if(action==MotionEvent.ACTION_DOWN)wakeHandle();
+                    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+                        handleTouching=false;
+                        scheduleHandleIdle();
+                    }
+                }
             }
         };
         overlay.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -85,6 +103,9 @@ final class DynamicChrome {
         // Keep the reveal control above common fixed website bottom menus.
         hp.bottomMargin=a.dp(80);overlay.addView(handle,hp);
         handle.setVisibility(View.INVISIBLE);
+        handle.setOnFocusChangeListener((view,focused)->{
+            if(focused)wakeHandle();else scheduleHandleIdle();
+        });
         setReserved(true,false);
     }
     private int slotHeight(View v){
@@ -119,6 +140,45 @@ final class DynamicChrome {
     private void showHandle(){
         handle.setVisibility(View.VISIBLE);
     }
+    private void cancelHandleIdle(){
+        overlay.removeCallbacks(handleIdle);
+        ++handleToken;
+        handle.animate().cancel();
+    }
+    private boolean idleHandleEligible(){
+        return !closed&&!a.stopped&&!a.destroying&&manualLower&&!lowerOpen&&lowerMotion==null;
+    }
+    private boolean keepHandleForAccessibility(){
+        return handle.hasFocus()||(accessibility!=null&&accessibility.isTouchExplorationEnabled());
+    }
+    private void scheduleHandleIdle(){
+        overlay.removeCallbacks(handleIdle);
+        if(idleHandleEligible()&&!handleTouching&&!keepHandleForAccessibility()
+                &&handle.getVisibility()==View.VISIBLE)overlay.postDelayed(handleIdle,HANDLE_IDLE_MS);
+    }
+    private void fadeIdleHandle(){
+        if(!idleHandleEligible()||handleTouching||keepHandleForAccessibility())return;
+        cancelHandleIdle();
+        final int id=handleToken;
+        handle.animate().alpha(0f).setDuration(220L)
+            .setInterpolator(new PathInterpolator(.2f,0f,.25f,1f))
+            .withEndAction(()->{
+                if(id!=handleToken||!idleHandleEligible()||handleTouching)return;
+                handle.setVisibility(View.INVISIBLE);
+                handle.setEnabled(false);
+            }).start();
+    }
+    private void wakeHandle(){
+        if(!idleHandleEligible())return;
+        if(handle.getVisibility()==View.VISIBLE&&handle.getAlpha()>=.999f)return;
+        cancelHandleIdle();
+        if(handle.getVisibility()!=View.VISIBLE)handle.setAlpha(0f);
+        showHandle();handle.setEnabled(true);
+        handle.animate().alpha(1f).setDuration(150L)
+            .setInterpolator(new PathInterpolator(.2f,0f,.25f,1f)).start();
+    }
+    void suspendHandle(){handleTouching=false;cancelHandleIdle();}
+    void resumeHandle(){wakeHandle();scheduleHandleIdle();}
     private void hideHandle(){
         handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);handle.setTranslationY(0f);
     }
@@ -157,11 +217,12 @@ final class DynamicChrome {
         bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
         bottom.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         handle.setEnabled(!open&&manualLower);
+        if(!open)scheduleHandleIdle();
     }
-    private void settleLower(boolean open){cancelLower();finishLower(open);}
+    private void settleLower(boolean open){cancelHandleIdle();cancelLower();finishLower(open);}
     private void animateLower(boolean open){
         if(closed||!manualLower||lowerOpen==open)return;
-        cancelLower();lowerOpen=open;
+        cancelHandleIdle();cancelLower();lowerOpen=open;
         bottom.setVisibility(View.VISIBLE);handle.setEnabled(false);
         float target=open?1f:0f;final int id=lowerToken;
         ValueAnimator anim=ValueAnimator.ofFloat(lowerOpenness,target);lowerMotion=anim;
@@ -312,5 +373,5 @@ final class DynamicChrome {
         if(closed)return;
         resetGesture();if(hidden||transitioning||openness<1f){cancelMotion();finish(true);}else updateContentInsets();syncLowerMode(false);
     }
-    void close(){showImmediately();cancelLower();closed=true;}
+    void close(){showImmediately();cancelLower();closed=true;cancelHandleIdle();}
 }

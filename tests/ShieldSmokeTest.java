@@ -160,6 +160,11 @@ public class ShieldSmokeTest {
         timing.reset();
         timing.started("https://example.org/",620);
         expect(timing.dispatchMs()==-1&&timing.startMs()==-1,true,"cancelled command cannot receive later timing");
+        expect(DevicePerformancePolicy.shouldTrimHomes(0,0),false,"no idle work on empty background");
+        expect(DevicePerformancePolicy.shouldTrimHomes(1,0),true,"economical tier releases idle home");
+        expect(DevicePerformancePolicy.shouldTrimHomes(1,1),false,"balanced tier retains one idle home");
+        expect(DevicePerformancePolicy.shouldTrimHomes(1,2),false,"standard tier retains one idle home");
+        expect(DevicePerformancePolicy.shouldTrimHomes(2,2),true,"excess idle home triggers reclamation");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

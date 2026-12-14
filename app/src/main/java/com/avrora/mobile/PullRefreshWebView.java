@@ -14,9 +14,10 @@ import android.widget.TextView;
  * starting at the top of the WebView. Never intercept system edge navigation. */
 final class PullRefreshWebView extends WebView {
     private final MainActivity a;
-    private final int slop, threshold, edge;
+    private final int slop, threshold, edge, indicatorTravel;
     private float startX,startY;
     private int pointer=-1;
+    private long gestureGeneration=-1L;
     private boolean candidate,dragging,aborted,armed;
     private TextView indicator;
     private String checkedUrl;
@@ -27,12 +28,21 @@ final class PullRefreshWebView extends WebView {
         slop=Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(),a.dp(12));
         threshold=a.dp(88);
         edge=a.dp(24);
+        indicatorTravel=a.dp(32);
+    }
+
+    private boolean eligibleState(){
+        return !a.destroying&&!a.stopped&&a.active==this&&a.current!=null
+            &&a.current.web==this&&!a.current.showingHome&&!a.current.homeRequested&&!a.current.rendererLost
+            &&a.current.securityError.isEmpty()&&getScrollY()<=0;
+    }
+
+    private boolean sameGesture(){
+        return eligibleState()&&a.current.navigationGeneration==gestureGeneration;
     }
 
     private boolean eligible(){
-        if(a.destroying||a.stopped||a.active!=this||a.current==null
-            ||a.current.web!=this||a.current.showingHome||a.current.rendererLost||!a.current.securityError.isEmpty()
-            ||getScrollY()>0||getProgress()!=100||canScrollVertically(-1))return false;
+        if(!eligibleState()||getProgress()!=100||canScrollVertically(-1))return false;
         String url=getUrl();
         if(url==null)return false;
         if(!url.equals(checkedUrl)){
@@ -60,7 +70,8 @@ final class PullRefreshWebView extends WebView {
         }
         String text=ready?"↻  Отпустите для обновления":"↓  Потяните для обновления";
         if(!text.contentEquals(indicator.getText()))indicator.setText(text);
-        indicator.setTranslationY(Math.min(a.dp(32),Math.max(0,distance*.25f)));
+        float translation=Math.min(indicatorTravel,Math.max(0,distance*.25f));
+        if(indicator.getTranslationY()!=translation)indicator.setTranslationY(translation);
         armed=ready;
     }
 
@@ -73,7 +84,7 @@ final class PullRefreshWebView extends WebView {
     }
 
     private void reset(){
-        hideIndicator();candidate=dragging=aborted=armed=false;pointer=-1;
+        hideIndicator();candidate=dragging=aborted=armed=false;pointer=-1;gestureGeneration=-1L;
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -86,6 +97,7 @@ final class PullRefreshWebView extends WebView {
             reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
             candidate=startX>edge&&startX<getWidth()-edge
                 &&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&eligible();
+            if(candidate)gestureGeneration=a.current.navigationGeneration;
             boolean handled=super.onTouchEvent(event);
             if(candidate){
                 WebView.HitTestResult hit=getHitTestResult();
@@ -103,9 +115,14 @@ final class PullRefreshWebView extends WebView {
             if(index<0){candidate=false;if(dragging){aborted=true;armed=false;hideIndicator();return true;}return super.onTouchEvent(event);}
             float dx=event.getX(index)-startX,dy=event.getY(index)-startY;
             if(!dragging){
-                if(!eligible()||event.getPointerCount()!=1||dy<-slop||Math.abs(dx)>slop&&Math.abs(dx)>Math.max(0,dy)*.65f){
+                // Reject normal scrolling and horizontal gestures before
+                // querying the WebView's URL, load state or scroll capability.
+                if(event.getPointerCount()!=1||ChromeScrollPolicy.rejectPull(dx,dy,slop)||!sameGesture()){
                     candidate=false;
-                }else if(dy>slop&&dy>Math.abs(dx)*1.6f){
+                }else if(ChromeScrollPolicy.startPull(dx,dy,slop)){
+                    if(!eligible()||(a.dynamicChrome!=null&&!a.dynamicChrome.allowsPullRefresh())){
+                        candidate=false;return super.onTouchEvent(event);
+                    }
                     MotionEvent cancel=MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     try{super.onTouchEvent(cancel);}finally{cancel.recycle();}
@@ -113,14 +130,16 @@ final class PullRefreshWebView extends WebView {
                 }
             }
             if(dragging){
-                if(!aborted&&(event.getPointerCount()!=1||Math.abs(dx)>Math.max(slop,Math.max(0,dy)*.8f)||!eligible())){aborted=true;armed=false;hideIndicator();}
+                // The full engine eligibility check runs at gesture start and
+                // release. During a consumed pull, verify only local state.
+                if(!aborted&&(event.getPointerCount()!=1||ChromeScrollPolicy.abortPull(dx,dy,slop)||!sameGesture())){aborted=true;armed=false;hideIndicator();}
                 if(!aborted)updateIndicator(Math.max(0,dy));
                 return true;
             }
         }
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
             boolean consumed=dragging;
-            boolean refresh=action==MotionEvent.ACTION_UP&&dragging&&!aborted&&armed&&eligible()
+            boolean refresh=action==MotionEvent.ACTION_UP&&dragging&&!aborted&&armed&&sameGesture()&&eligible()
                 &&event.getY()-startY>=threshold;
             reset();
             if(consumed){
@@ -134,7 +153,7 @@ final class PullRefreshWebView extends WebView {
         // The parent may be in removeAllViews(); avoid mutating its child list reentrantly.
         TextView old=indicator;indicator=null;
         if(old!=null){old.setVisibility(GONE);ViewParent parent=old.getParent();if(parent instanceof FrameLayout){FrameLayout f=(FrameLayout)parent;f.post(()->{if(old.getParent()==f)f.removeView(old);});}}
-        candidate=dragging=aborted=armed=false;pointer=-1;
+        candidate=dragging=aborted=armed=false;pointer=-1;gestureGeneration=-1L;
         super.onDetachedFromWindow();
     }
 }

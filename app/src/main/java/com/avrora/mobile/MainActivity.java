@@ -347,7 +347,7 @@ public class MainActivity extends Activity {
      if(!hasFocus){cancelFullscreenRehide();return;}
      if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
  }
- @Override protected void onStart(){super.onStart();stopped=false;if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);root.removeCallbacks(startupUpdateCheck);root.postDelayed(startupUpdateCheck,300L);}
+ @Override protected void onStart(){super.onStart();stopped=false;frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);root.removeCallbacks(startupUpdateCheck);root.postDelayed(startupUpdateCheck,300L);}
  private static final Object COOKIE_FLUSH_LOCK=new Object();
  private static boolean cookieFlushRunning,cookieFlushPending;
  private static void requestCookieFlush(){
@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
          }
      },"avrora-cookie-flush").start();
  }
- @Override protected void onStop(){root.removeCallbacks(startupUpdateCheck);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();pruneLegacyTitles();applyEco();requestCookieFlush();super.onStop();}
+ @Override protected void onStop(){frameStats.stop();root.removeCallbacks(startupUpdateCheck);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();pruneLegacyTitles();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
      return t!=current&&t.web!=null&&t.web!=fileOwner&&t!=photoTab
          &&(critical||t.loadStarted<0);
@@ -828,6 +828,7 @@ public class MainActivity extends Activity {
      cancel.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),rounded(Color.TRANSPARENT,14),rounded(Color.WHITE,14)));
      l.addView(cancel,new LinearLayout.LayoutParams(-1,dp(46)));d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
+ private final FrameStats frameStats=new FrameStats();
  private long activityStarted, firstLayoutMs=-1L,restoreMetadataMs=-1L,firstWebCreationMs=-1L;
  private int restoredTabCount;
  private int rendererStops;
@@ -893,7 +894,14 @@ public class MainActivity extends Activity {
      diagnosticRow(resources,"Давление на память",memoryPressureLevel==0?"Норма":memoryPressureLevel==1?"Повышенное":"Критическое",false);
      diagnosticRow(resources,"Сигналы нехватки памяти",Integer.toString(memoryPressureEvents),false);
      diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(ecoReleased),false);
-     TextView note=label("Время сайта измеряется от начала навигации WebView. Java-память не включает всю память движка. Данные не отправляются.",12,muted);note.setPadding(dp(4),dp(12),dp(4),dp(4));l.addView(note);
+     LinearLayout frames=settingsGroup(l,"Плавность интерфейса");
+     diagnosticRow(frames,"Частота экрана при запуске окна",frameStats.rate(),false);
+     diagnosticRow(frames,"Измеренные кадры окна",frameStats.count(),false);
+     diagnosticRow(frames,"Среднее время кадра",frameStats.average(),true);
+     diagnosticRow(frames,"Максимальное время кадра",frameStats.maximum(),true);
+     diagnosticRow(frames,"Кадры сверх бюджета",frameStats.lateShare(),false);
+     diagnosticRow(frames,"Пропущенные отчёты",frameStats.dropped(),false);
+     TextView note=label("Время сайта измеряется от начала навигации WebView. Java-память не включает всю память движка. Кадры окна — не FPS видео. Данные не отправляются.",12,muted);note.setPadding(dp(4),dp(12),dp(4),dp(4));l.addView(note);
      diagnosticButton(l,"Обновить показатели",true,()->{d.dismiss();performanceSettings();});
      diagnosticButton(l,"Готово",false,d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
  }
@@ -1120,5 +1128,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();active=null;current=null;super.onDestroy();}
 }

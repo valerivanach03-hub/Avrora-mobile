@@ -32,7 +32,10 @@ final class ShieldRules {
         }
         return false;
     }
-    static boolean matches(String h,String domain){return h.equals(domain)||h.endsWith("."+domain);}
+    static boolean matches(String h,String domain){
+        int offset=h.length()-domain.length();
+        return offset>=0&&h.endsWith(domain)&&(offset==0||h.charAt(offset-1)=='.');
+    }
     static boolean mailArticleHost(String h){return matches(h,"auto.mail.ru")||matches(h,"lady.mail.ru")||matches(h,"news.mail.ru")||matches(h,"sport.mail.ru")||matches(h,"hi-tech.mail.ru")||matches(h,"finance.mail.ru")||matches(h,"health.mail.ru")||matches(h,"horo.mail.ru")||matches(h,"deti.mail.ru");}
     // The verification page is not an advertisement. Do not interfere with
     // its user-facing challenge. This does not solve or submit the CAPTCHA.
@@ -49,23 +52,31 @@ final class ShieldRules {
     }
     static boolean filterPage(String url){return !verificationPage(url);}
     enum ResourcePolicy { ALLOW, BLOCK, YANDEX_PATH, YASTATIC_PATH }
-    private static final class HostDecision {
-        final String rawHost;final ResourcePolicy policy;
-        HostDecision(String rawHost,ResourcePolicy policy){this.rawHost=rawHost;this.policy=policy;}
+    // Pages typically alternate between several resource/CDN hosts.
+    // Keep a small, bounded direct-mapped cache per request worker. No locks,
+    // paths, URLs, page exceptions or response bodies are retained here.
+    private static final int HOST_CACHE_SIZE=32;
+    private static final class HostCache {
+        final String[] keys=new String[HOST_CACHE_SIZE];
+        final ResourcePolicy[] values=new ResourcePolicy[HOST_CACHE_SIZE];
     }
-    // A one-entry cache per request worker avoids locks and unbounded retention.
-    // Only host classifications are cached; never cache a page exception or a URL.
-    private static final ThreadLocal<HostDecision> LAST_HOST=new ThreadLocal<>();
+    private static final ThreadLocal<HostCache> HOST_CACHE=new ThreadLocal<>();
     static ResourcePolicy resourcePolicy(String hostname){
         if(hostname==null)return ResourcePolicy.ALLOW;
-        HostDecision previous=LAST_HOST.get();
-        if(previous!=null&&hostname.equals(previous.rawHost))return previous.policy;
+        HostCache cache=null;int index=0;
+        // Never retain unusually long input, even if a caller supplies it.
+        if(hostname.length()<=254){
+            cache=HOST_CACHE.get();
+            if(cache==null){cache=new HostCache();HOST_CACHE.set(cache);}
+            int hash=hostname.hashCode();index=(hash^(hash>>>16))&(HOST_CACHE_SIZE-1);
+            if(hostname.equals(cache.keys[index]))return cache.values[index];
+        }
         String h=host(hostname);ResourcePolicy policy;
         if(blockedHost(h))policy=ResourcePolicy.BLOCK;
         else if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))policy=ResourcePolicy.YANDEX_PATH;
         else if(matches(h,"yastatic.net"))policy=ResourcePolicy.YASTATIC_PATH;
         else policy=ResourcePolicy.ALLOW;
-        LAST_HOST.set(new HostDecision(hostname,policy));
+        if(cache!=null){cache.keys[index]=hostname;cache.values[index]=policy;}
         return policy;
     }
     static boolean blockedResource(ResourcePolicy policy,String path){

@@ -13,12 +13,28 @@ def find_node(value, attribute="text"):
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/avrora-smoke.xml")
             root = ET.fromstring(adb("shell", "cat", "/sdcard/avrora-smoke.xml"))
-            for node in root.iter("node"):
+            nodes = list(root.iter("node"))
+            # A real update offer may appear on the baseline release.
+            # Dismiss only this known dialog, never arbitrary error screens.
+            if any(n.get("text") == "Доступно обновление" for n in nodes):
+                later = next((n for n in nodes if n.get("text") == "Позже"), None)
+                if later is not None:
+                    left, top, right, bottom = map(int, re.findall(r"\d+", later.attrib["bounds"]))
+                    adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
+                    time.sleep(1)
+                    continue
+            for node in nodes:
                 if node.get(attribute) == value:
                     return node
         except (subprocess.SubprocessError, ET.ParseError):
             pass
         time.sleep(1)
+    try:
+        adb("pull", "/sdcard/avrora-smoke.xml", "build-smoke/ui-failure.xml")
+        adb("shell", "screencap", "-p", "/sdcard/avrora-ui-failure.png")
+        adb("pull", "/sdcard/avrora-ui-failure.png", "build-smoke/ui-failure.png")
+    except subprocess.SubprocessError:
+        pass
     raise AssertionError(f"UI element missing: {attribute}={value!r}")
 
 def tap(value, attribute="text"):

@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Поиск по фотографии");
      TextView note=label("Выберите снимок, чтобы найти похожие изображения в Яндекс Картинках.",14,muted);note.setPadding(0,0,0,dp(12));l.addView(note);
      action(l,"＋ Выбрать фото из галереи",()->{d.dismiss();pickSearchPhoto();});
-     action(l,"Открыть поиск по картинке",()->{d.dismiss();clearSearchPhoto();go(IMAGE_SEARCH);});
+     action(l,"Открыть новую вкладку",()->{d.dismiss();clearSearchPhoto();newTab();});
      action(l,"Отмена",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
  }
  void pickSearchPhoto(){

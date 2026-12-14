@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
  private DownloadPanel downloadPanel;
  DownloadPanel downloads(){if(downloadPanel==null)downloadPanel=new DownloadPanel(this);return downloadPanel;}
  private long lastBackTime=-1000;
- private AlertDialog exitDialog;
+ private Dialog exitDialog;
  boolean navigatePageBack(){
      if(active==null||current==null)return false;
      boolean blocked=!current.securityError.isEmpty();
@@ -336,10 +336,8 @@ public class MainActivity extends Activity {
  }
  void confirmExit(){
      if(destroying||isFinishing()||(exitDialog!=null&&exitDialog.isShowing()))return;
-     AlertDialog d=new AlertDialog.Builder(this,dialogTheme()).setTitle("Выйти из AVRORA?")
-         .setMessage("Открытые вкладки, закладки, быстрый доступ и настройки сохранятся.")
-         .setNegativeButton("Отмена",null).setPositiveButton("Выйти",(x,y)->{saveSession();finishAndRemoveTask();}).create();
-     exitDialog=d;d.setOnDismissListener(x->{if(exitDialog==d)exitDialog=null;lastBackTime=SystemClock.elapsedRealtime();});d.show();
+     Dialog d=ExitConfirm.create(this,()->{saveSession();finishAndRemoveTask();});
+     exitDialog=d;d.setOnDismissListener(x->{if(exitDialog==d)exitDialog=null;lastBackTime=SystemClock.elapsedRealtime();});ExitConfirm.show(this,d);
  }
  // Both the Android edge gesture and the legacy back button share browser navigation.
  private Runnable unregisterSystemBack;

@@ -79,6 +79,10 @@ public class ShieldSmokeTest {
         expect(ShieldRules.verificationPage("https://yandex.ru/showcaptcha-other"),false,"verification path boundary");
         expect(ShieldRules.verificationPage("http://yandex.ru/showcaptcha"),false,"verification requires HTTPS");
         expect(ShieldRules.verificationPage("https://yandex.ru:444/showcaptcha"),false,"verification port boundary");
+        expect(ChromeScrollPolicy.hideLower(0,-45,36),true,"bottom upward swipe hides");
+        expect(ChromeScrollPolicy.hideLower(0,45,36),false,"bottom downward swipe ignored");
+        expect(ChromeScrollPolicy.hideLower(80,-45,36),false,"bottom horizontal swipe ignored");
+        expect(ChromeScrollPolicy.hideLower(0,-12,36),false,"bottom short swipe ignored");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

@@ -18,7 +18,11 @@ final class DynamicChrome {
     private final View progress;
     private boolean reserved,securityReserved,topInsetOpen=true;
     private final int topHeight,bottomHeight;
-    private ValueAnimator motion;
+    private ValueAnimator motion,lowerMotion;
+    private float lowerOpenness=1f;
+    private boolean manualLower,lowerOpen=true,lowerGestureCandidate,lowerGestureConsumed;
+    private float lowerStartX,lowerStartY;
+    private int lowerToken;
     private float openness=1f;
     private final Button handle;
     private final AccessibilityManager accessibility;
@@ -35,7 +39,19 @@ final class DynamicChrome {
         // content inset so sticky website headers never sit under the address bar.
         FrameLayout.LayoutParams topParams=overlayParams(top,Gravity.TOP);
         FrameLayout.LayoutParams bottomParams=overlayParams(bottom,Gravity.BOTTOM);
-        overlay=new FrameLayout(a);
+        overlay=new FrameLayout(a){
+            @Override public boolean onInterceptTouchEvent(MotionEvent e){
+                if(lowerIntercept(e))return true;
+                return super.onInterceptTouchEvent(e);
+            }
+            @Override public boolean onTouchEvent(MotionEvent e){
+                if(lowerGestureConsumed){
+                    if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)lowerGestureConsumed=false;
+                    return true;
+                }
+                return super.onTouchEvent(e);
+            }
+        };
         overlay.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         overlay.setClipChildren(true);
         a.root.removeView(top);a.root.removeView(bottom);
@@ -49,10 +65,9 @@ final class DynamicChrome {
         // Child drawing order keeps chrome above the page without an outer shadow.
         top.setElevation(0f);bottom.setElevation(0f);progress.setElevation(0f);
         bottom.setClipToOutline(true);
-        setReserved(true,false);
         accessibility=(AccessibilityManager)a.getSystemService(Context.ACCESSIBILITY_SERVICE);
-        handle=a.button("⌃",this::showAnimated);
-        handle.setTextSize(18);handle.setContentDescription("Показать панели браузера");
+        handle=a.button("⌃",()->animateLower(true));
+        handle.setTextSize(18);handle.setContentDescription("Показать нижнюю панель браузера");
         handle.setMinimumHeight(0);handle.setMinHeight(0);handle.setMinimumWidth(0);handle.setMinWidth(0);
         handle.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable handleBg=a.rounded(a.amoled()?0xb3040607:0xb314212b,20);handleBg.setStroke(a.dp(1),a.amoled()?0x4055d6d5:0x5055d6d5);handle.setBackground(handleBg);
         // The reveal control is a floating child of the page, not a row
@@ -62,6 +77,7 @@ final class DynamicChrome {
         // Keep the reveal control above common fixed website bottom menus.
         hp.bottomMargin=a.dp(80);overlay.addView(handle,hp);
         handle.setVisibility(View.INVISIBLE);
+        setReserved(true,false);
     }
     private int slotHeight(View v){
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)v.getLayoutParams();
@@ -80,6 +96,7 @@ final class DynamicChrome {
         reserved=value;securityReserved=security;
         updateContentInsets();
         if(reserved||topInsetOpen)a.frame.setTranslationY(0f);
+        syncLowerMode(false);
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
@@ -96,6 +113,88 @@ final class DynamicChrome {
     private void hideHandle(){
         handle.setVisibility(View.INVISIBLE);handle.setAlpha(1f);handle.setScaleX(1f);handle.setScaleY(1f);handle.setTranslationY(0f);
     }
+    // The lower bar is independent of the scroll-driven address bar.
+    private boolean manualLowerMode(){
+        return a.dynamicNavigation&&!securityReserved&&a.current!=null
+            &&!a.current.homeRequested&&!a.current.url.isEmpty()
+            &&a.current.securityError.isEmpty()&&a.secureUrl(a.current.url);
+    }
+    void pageChanged(){syncLowerMode(true);}
+    private void syncLowerMode(boolean reset){
+        boolean manual=manualLowerMode();
+        if(manual!=manualLower||reset){
+            manualLower=manual;
+            lowerGestureCandidate=false;lowerGestureConsumed=false;
+            settleLower(!manual);
+        }
+    }
+    private void cancelLower(){
+        ++lowerToken;
+        if(lowerMotion!=null){lowerMotion.cancel();lowerMotion=null;}
+    }
+    private void renderLower(float value){
+        lowerOpenness=clamp(value);
+        bottom.setAlpha(lowerOpenness);
+        bottom.setTranslationY(-a.dp(8)*(1f-lowerOpenness));
+        bottom.setScaleX(1f);bottom.setScaleY(1f);
+        float reveal=manualLower?1f-lowerOpenness:0f;
+        if(reveal>0f){
+            showHandle();handle.setAlpha(reveal);
+            handle.setTranslationY(a.dp(6)*(1f-reveal));
+        }else hideHandle();
+    }
+    private void finishLower(boolean open){
+        lowerOpen=open;renderLower(open?1f:0f);
+        bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
+        bottom.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        handle.setEnabled(!open&&manualLower);
+    }
+    private void settleLower(boolean open){cancelLower();finishLower(open);}
+    private void animateLower(boolean open){
+        if(closed||!manualLower||lowerOpen==open)return;
+        cancelLower();lowerOpen=open;
+        bottom.setVisibility(View.VISIBLE);handle.setEnabled(false);
+        float target=open?1f:0f;final int id=lowerToken;
+        ValueAnimator anim=ValueAnimator.ofFloat(lowerOpenness,target);lowerMotion=anim;
+        anim.setDuration(Math.max(60L,Math.round((open?220f:190f)*Math.abs(target-lowerOpenness))));
+        anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
+        anim.addUpdateListener(value->{if(!closed&&id==lowerToken)renderLower((Float)value.getAnimatedValue());});
+        anim.addListener(new AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(Animator animation){
+                if(closed||id!=lowerToken)return;
+                lowerMotion=null;finishLower(open);
+            }
+        });
+        anim.start();
+    }
+    private boolean lowerIntercept(MotionEvent e){
+        switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:
+                lowerGestureConsumed=false;
+                lowerStartX=e.getX();lowerStartY=e.getY();
+                lowerGestureCandidate=manualLower&&lowerOpen&&lowerMotion==null&&!closed
+                    &&lowerStartY>=overlay.getHeight()-a.dp(96)
+                    &&lowerStartX>a.dp(24)&&lowerStartX<overlay.getWidth()-a.dp(24)
+                    &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if(lowerGestureCandidate){
+                    float dx=e.getX()-lowerStartX,dy=e.getY()-lowerStartY;
+                    if(e.getPointerCount()!=1||dy>a.dp(12)||Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f)lowerGestureCandidate=false;
+                    else if(ChromeScrollPolicy.hideLower(dx,dy,a.dp(36))){
+                        lowerGestureCandidate=false;lowerGestureConsumed=true;
+                        resetGesture();animateLower(false);return true;
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_POINTER_UP:
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                lowerGestureCandidate=false;break;
+        }
+        return false;
+    }
     private boolean eligible(WebView v){
         return !closed&&!reserved&&a.dynamicNavigation&&!a.destroying&&!a.stopped&&v!=null&&v==a.active&&a.current!=null&&a.current.web==v
             &&!a.current.showingHome&&!a.current.homeRequested&&!a.current.url.isEmpty()&&a.current.securityError.isEmpty()
@@ -107,7 +206,7 @@ final class DynamicChrome {
         if(v!=a.active)return;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                resetGesture();if(!eligible(v)||transitioning)return;
+                resetGesture();if(!eligible(v)||transitioning||lowerGestureCandidate)return;
                 float x=e.getX();if(x<a.dp(24)||x>v.getWidth()-a.dp(24))return;
                 WebView.HitTestResult hit=v.getHitTestResult();
                 if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)return;
@@ -150,29 +249,13 @@ final class DynamicChrome {
         progress.setTranslationY(-inset*(1f-openness));
         top.setAlpha(openness);
 
-        // A short fade and small inward slide, rather than compressing icons
-        // or moving the oval outside the screen.
-        bottom.setTranslationY(-a.dp(8)*(1f-openness));
-        bottom.setScaleX(1f);bottom.setScaleY(1f);
-        bottom.setAlpha(openness);
-
-        float reveal=clamp((.75f-openness)/.75f);
-        if(reveal>0f){
-            if(handle.getVisibility()!=View.VISIBLE)showHandle();
-            handle.setAlpha(reveal);
-            handle.setScaleX(1f);handle.setScaleY(1f);
-            handle.setTranslationY(a.dp(6)*(1f-reveal));
-        }else if(handle.getVisibility()==View.VISIBLE)hideHandle();
+        // Lower chrome is rendered only by its explicit button or hide gesture.
     }
     private void finish(boolean open){
-        // Commit the final viewport size and clear the temporary translation
-        // in the same UI pass, keeping the page's top edge in place.
         topInsetOpen=open;updateContentInsets();
         render(open?1f:0f);
         a.frame.setTranslationY(0f);
         top.setVisibility(open?View.VISIBLE:View.INVISIBLE);
-        bottom.setVisibility(open?View.VISIBLE:View.INVISIBLE);
-        if(open)hideHandle();else {showHandle();handle.setAlpha(1f);handle.setTranslationY(0f);}
         hidden=!open;transitioning=false;
     }
     private void cancelMotion(){
@@ -188,7 +271,7 @@ final class DynamicChrome {
         // inset; at the end of expansion the inset takes its place.
         topInsetOpen=false;updateContentInsets();
         render(openness);
-        top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
+        top.setVisibility(View.VISIBLE);
         float distance=Math.abs(target-openness);
         if(distance<.001f){finish(open);return;}
         final int id=token;
@@ -214,7 +297,7 @@ final class DynamicChrome {
     }
     void showImmediately(){
         if(closed)return;
-        resetGesture();cancelMotion();finish(true);
+        resetGesture();cancelMotion();finish(true);syncLowerMode(false);
     }
-    void close(){showImmediately();closed=true;}
+    void close(){showImmediately();cancelLower();closed=true;}
 }

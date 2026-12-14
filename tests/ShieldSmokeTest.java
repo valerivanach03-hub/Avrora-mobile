@@ -140,6 +140,26 @@ public class ShieldSmokeTest {
         expect(DevicePerformancePolicy.frameBudgetNs(90f)==11111111L,true,"90 Hz budget");
         expect(DevicePerformancePolicy.frameBudgetNs(120f)==8333333L,true,"120 Hz budget");
         expect(DevicePerformancePolicy.frameBudgetNs(Float.NaN)==16666667L,true,"invalid display rate fallback");
+        NavigationTiming timing=new NavigationTiming();
+        expect(timing.dispatchMs()==-1&&timing.startMs()==-1,true,"initial navigation measurements absent");
+        timing.dispatch("https://example.org/",100,107);
+        expect(timing.dispatchMs()==7&&timing.startMs()==-1,true,"local dispatch measured before callback");
+        timing.started("https://example.org/",132);
+        expect(timing.dispatchMs()==7&&timing.startMs()==32,true,"matching direct navigation timing");
+        timing.started("https://example.org/redirect",150);
+        expect(timing.startMs()==-1&&timing.dispatchMs()==-1,true,"redirect clears stale timing");
+        timing.dispatch("https://example.org/",200,205);
+        timing.started("https://other.example/",220);
+        expect(timing.startMs()==-1,true,"unrelated callback does not get direct timing");
+        timing.dispatch("https://example.org/",300,305);
+        timing.started("https://example.org/",30306);
+        expect(timing.startMs()==-1,true,"expired callback not attributed");
+        timing.dispatch("https://example.org/",500,499);
+        expect(timing.dispatchMs()==-1,true,"invalid clock ordering rejected");
+        timing.dispatch("https://example.org/",600,600);
+        timing.reset();
+        timing.started("https://example.org/",620);
+        expect(timing.dispatchMs()==-1&&timing.startMs()==-1,true,"cancelled command cannot receive later timing");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

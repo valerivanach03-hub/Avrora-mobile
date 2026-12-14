@@ -20,7 +20,7 @@ final class DynamicChrome {
     private final int topHeight,bottomHeight;
     private ValueAnimator motion,lowerMotion;
     private float lowerOpenness=1f;
-    private boolean manualLower,lowerOpen=true,lowerGestureCandidate,lowerGestureConsumed;
+    private boolean manualLower,lowerOpen=true,lowerGestureCandidate,lowerGestureConsumed,lowerStartedOnBar;
     private float lowerStartX,lowerStartY;
     private int lowerToken;
     private float openness=1f;
@@ -47,8 +47,9 @@ final class DynamicChrome {
                     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)lowerGestureConsumed=false;
                     return true;
                 }
-                // Observe the bottom gesture even if a nested WebView has
-                // requested that its parent not intercept scroll events.
+                // Observe upward gestures anywhere in browser content, even
+                // inside nested scrolling containers. Only cancel a gesture
+                // that started on the native bar, to prevent accidental clicks.
                 if(lowerIntercept(e)){
                     MotionEvent cancel=MotionEvent.obtain(e);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -178,9 +179,10 @@ final class DynamicChrome {
             case MotionEvent.ACTION_DOWN:
                 lowerGestureConsumed=false;
                 lowerStartX=e.getX();lowerStartY=e.getY();
+                lowerStartedOnBar=bottom.getVisibility()==View.VISIBLE
+                    &&lowerStartX>=bottom.getLeft()&&lowerStartX<bottom.getRight()
+                    &&lowerStartY>=bottom.getTop()&&lowerStartY<bottom.getBottom();
                 lowerGestureCandidate=manualLower&&lowerOpen&&lowerMotion==null&&!closed
-                    &&lowerStartY>=overlay.getHeight()-a.dp(96)
-                    &&lowerStartX>a.dp(24)&&lowerStartX<overlay.getWidth()-a.dp(24)
                     &&(accessibility==null||!accessibility.isTouchExplorationEnabled());
                 break;
             case MotionEvent.ACTION_MOVE:
@@ -188,8 +190,11 @@ final class DynamicChrome {
                     float dx=e.getX()-lowerStartX,dy=e.getY()-lowerStartY;
                     if(e.getPointerCount()!=1||dy>a.dp(12)||Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f)lowerGestureCandidate=false;
                     else if(ChromeScrollPolicy.hideLower(dx,dy,a.dp(36))){
-                        lowerGestureCandidate=false;lowerGestureConsumed=true;
-                        resetGesture();animateLower(false);return true;
+                        lowerGestureCandidate=false;
+                        animateLower(false);
+                        // Preserve the site's scroll and the independent address
+                        // bar gesture when the swipe started on page content.
+                        if(lowerStartedOnBar){lowerGestureConsumed=true;resetGesture();return true;}
                     }
                 }
                 break;
@@ -212,7 +217,7 @@ final class DynamicChrome {
         if(v!=a.active)return;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                resetGesture();if(!eligible(v)||transitioning||lowerGestureCandidate)return;
+                resetGesture();if(!eligible(v)||transitioning)return;
                 float x=e.getX();if(x<a.dp(24)||x>v.getWidth()-a.dp(24))return;
                 WebView.HitTestResult hit=v.getHitTestResult();
                 if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)return;

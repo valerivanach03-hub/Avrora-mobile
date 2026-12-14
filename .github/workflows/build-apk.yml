@@ -71,6 +71,9 @@ jobs:
           badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
           expected = 1000 + int(os.environ["GITHUB_RUN_NUMBER"])
           assert f"name='com.avrora.mobile' versionCode='{expected}'" in badging, "Package or version mismatch"
+          version = re.search(r"versionName\s+'([0-9.]+)'", pathlib.Path("app/build.gradle").read_text()).group(1)
+          assert f"versionName='{version}'" in badging, "APK version name mismatch"
+          assert apk.name == f"Avrora-Mobile-{version}.apk", "Update asset name mismatch"
           summary = f"### Release APK\n\n- APK: {apk.stat().st_size:,} bytes ({apk.stat().st_size / 1048576:.2f} MiB)\n- Compressed DEX: {dex:,} bytes\n- Compressed assets: {assets:,} bytes\n- Package and bundled resources verified.\n"
           print(summary)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
@@ -134,5 +137,5 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already published; preserving existing signed asset."
           else
-            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile Performance 3.0. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile $(basename "$APK" .apk | sed "s/^Avrora-Mobile-//") — Performance 3.0. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
           fi

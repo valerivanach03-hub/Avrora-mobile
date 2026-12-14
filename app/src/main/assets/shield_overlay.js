@@ -133,7 +133,7 @@
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
-    let dead=false, timer=0, timerDue=0, observer;
+    let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer;
     function rememberHide(el){
       if(hidden.has(el)){
         if(el.style.getPropertyValue("display")!=="none"||el.style.getPropertyPriority("display")!=="important")el.style.setProperty("display","none","important");
@@ -280,26 +280,35 @@
     }
     function queue(){schedule(120);}
     function queueScroll(){schedule(240);}
-    function visibilityChanged(){
-      if(document.hidden){clearTimeout(timer);timer=0;timerDue=0;}
-      else queue();
+    function suspend(){
+      clearTimeout(timer);timer=0;timerDue=0;
+      if(interval){clearInterval(interval);interval=0;}
+      if(observing){observer.disconnect();observing=false;}
+      observedRoots.clear();
     }
+    function resume(){
+      if(dead||document.hidden)return;
+      if(!observing){observer.observe(document.documentElement,observerOptions);observing=true;}
+      if(!interval)interval=setInterval(queue,1500);
+      // A full scan rediscovers shadow trees and changes made while hidden.
+      queue();
+    }
+    function visibilityChanged(){if(document.hidden)suspend();else resume();}
     observer=new MutationObserver(records=>{
       if(records.some(r=>!(r.type==="attributes"&&hidden.has(r.target)&&r.attributeName==="style"&&r.target.style.getPropertyValue("display")==="none")))queue();
     });
     const observerOptions={subtree:true,childList:true,attributes:true,attributeFilter:["class","style","hidden","open","aria-hidden","src","title","aria-label"],characterData:true};
-    observer.observe(document.documentElement,observerOptions);
-    const interval=setInterval(()=>{if(!document.hidden)queue();},1500);
+
     document.addEventListener("visibilitychange",visibilityChanged);
     document.addEventListener("scroll",queueScroll,{capture:true,passive:true});
     window.addEventListener("resize",queue);
     window[KEY]={enabled,siteSpecific,mode,scan:queue,stop:function(){
-      dead=true;observer.disconnect();clearTimeout(timer);clearInterval(interval);
+      dead=true;suspend();
       document.removeEventListener("visibilitychange",visibilityChanged);document.removeEventListener("scroll",queueScroll,true);window.removeEventListener("resize",queue);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}
       hidden.clear();observedRoots.clear();searchHidden.clear();
     }};
-    queue();
+    resume();
   }
   return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox};
 })()

@@ -24,7 +24,7 @@ jobs:
       - name: Test Shield, network policy and performance helpers
         run: |
           mkdir -p "$RUNNER_TEMP/avrora-performance-test"
-          javac -d "$RUNNER_TEMP/avrora-performance-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java tests/ShieldSmokeTest.java
+          javac -d "$RUNNER_TEMP/avrora-performance-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java tests/ShieldSmokeTest.java
           java -cp "$RUNNER_TEMP/avrora-performance-test" com.avrora.mobile.ShieldSmokeTest
       - name: Test cosmetic filtering
         run: node tests/shield-overlay.test.js

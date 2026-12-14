@@ -19,6 +19,8 @@ final class DynamicChrome {
     private boolean reserved,securityReserved;
     private long lastTopTransitionEnd;
     private final int topHeight,bottomHeight;
+    private final int gestureEdge,gestureHorizontal,lowerCancel,lowerHide,topSwipe,topScroll,nestedSwipe,progressHeight;
+    private final PathInterpolator easing=new PathInterpolator(.2f,0f,.25f,1f);
     private ValueAnimator motion,lowerMotion;
     private float lowerOpenness=1f;
     private boolean manualLower,lowerOpen=true,lowerGestureCandidate,lowerGestureConsumed,lowerStartedOnBar;
@@ -39,6 +41,8 @@ final class DynamicChrome {
     DynamicChrome(MainActivity a,View top,View bottom){
         this.a=a;this.top=top;this.bottom=bottom;
         topHeight=slotHeight(top);bottomHeight=slotHeight(bottom);
+        gestureEdge=a.dp(24);gestureHorizontal=a.dp(18);lowerCancel=a.dp(12);lowerHide=a.dp(36);
+        topSwipe=a.dp(56);topScroll=a.dp(32);nestedSwipe=a.dp(96);progressHeight=a.dp(2);
         progress=a.progress;
         // Bottom chrome floats over the page. Top chrome has a synchronized
         // content inset so sticky website headers never sit under the address bar.
@@ -130,7 +134,7 @@ final class DynamicChrome {
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
-        int t=reserved?topHeight+a.dp(2):Math.round((topHeight+a.dp(2))*openness);
+        int t=reserved?topHeight+progressHeight:Math.round((topHeight+progressHeight)*openness);
         int b=securityReserved?bottomHeight:0;
         if(lp.topMargin!=t||lp.bottomMargin!=b){
             lp.topMargin=t;lp.bottomMargin=b;
@@ -161,7 +165,7 @@ final class DynamicChrome {
         cancelHandleIdle();
         final int id=handleToken;
         handle.animate().alpha(0f).setDuration(220L)
-            .setInterpolator(new PathInterpolator(.2f,0f,.25f,1f))
+            .setInterpolator(easing)
             .withEndAction(()->{
                 if(id!=handleToken||!idleHandleEligible()||handleTouching)return;
                 handle.setVisibility(View.INVISIBLE);
@@ -175,7 +179,7 @@ final class DynamicChrome {
         if(handle.getVisibility()!=View.VISIBLE)handle.setAlpha(0f);
         showHandle();handle.setEnabled(true);
         handle.animate().alpha(1f).setDuration(150L)
-            .setInterpolator(new PathInterpolator(.2f,0f,.25f,1f)).start();
+            .setInterpolator(easing).start();
     }
     void suspendHandle(){handleTouching=false;cancelHandleIdle();}
     void resumeHandle(){wakeHandle();scheduleHandleIdle();}
@@ -227,7 +231,7 @@ final class DynamicChrome {
         float target=open?1f:0f;final int id=lowerToken;
         ValueAnimator anim=ValueAnimator.ofFloat(lowerOpenness,target);lowerMotion=anim;
         anim.setDuration(Math.max(60L,Math.round((open?180f:160f)*Math.abs(target-lowerOpenness))));
-        anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
+        anim.setInterpolator(easing);
         anim.addUpdateListener(value->{if(!closed&&id==lowerToken)renderLower((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator animation){
@@ -251,8 +255,8 @@ final class DynamicChrome {
             case MotionEvent.ACTION_MOVE:
                 if(lowerGestureCandidate){
                     float dx=e.getX()-lowerStartX,dy=e.getY()-lowerStartY;
-                    if(e.getPointerCount()!=1||dy>a.dp(12)||Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f)lowerGestureCandidate=false;
-                    else if(ChromeScrollPolicy.hideLower(dx,dy,a.dp(36))){
+                    if(e.getPointerCount()!=1||dy>lowerCancel||Math.abs(dx)>gestureHorizontal&&Math.abs(dx)>Math.abs(dy)*1.3f)lowerGestureCandidate=false;
+                    else if(ChromeScrollPolicy.hideLower(dx,dy,lowerHide)){
                         lowerGestureCandidate=false;
                         animateLower(false);
                         // Preserve the site's scroll and the independent address
@@ -283,7 +287,7 @@ final class DynamicChrome {
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 resetGesture();if(!eligible(v)||transitioning||android.os.SystemClock.uptimeMillis()-lastTopTransitionEnd<160L)return;
-                float x=e.getX();if(x<a.dp(24)||x>v.getWidth()-a.dp(24))return;
+                float x=e.getX();if(x<gestureEdge||x>v.getWidth()-gestureEdge)return;
                 WebView.HitTestResult hit=v.getHitTestResult();
                 if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)return;
                 owner=v;tracking=true;pointer=e.getPointerId(0);startX=e.getRawX();startY=e.getRawY();startScroll=v.getScrollY();return;
@@ -292,7 +296,7 @@ final class DynamicChrome {
                 // The full URL eligibility check still runs at both gesture boundaries.
                 if(e.getPointerCount()!=1||e.findPointerIndex(pointer)<0||!eligibleState(v)){resetGesture();return;}
                 dx=e.getRawX()-startX;dy=e.getRawY()-startY;
-                if(Math.abs(dx)>a.dp(18)&&Math.abs(dx)>Math.abs(dy)*1.3f){resetGesture();return;}
+                if(Math.abs(dx)>gestureHorizontal&&Math.abs(dx)>Math.abs(dy)*1.3f){resetGesture();return;}
                 return;
             case MotionEvent.ACTION_UP:
                 // Wait for the deliberate swipe to finish. Changing the
@@ -308,12 +312,8 @@ final class DynamicChrome {
                 resetGesture();return;
         }
     }
-    void scrolled(WebView v,int y){
-        // Do not change chrome from native scroll callbacks, inertia, or
-        // layout changes. Only a completed user gesture can change its state.
-    }
     private void decide(int y){
-        int action=ChromeScrollPolicy.adaptiveDecision(hidden,dx,dy,y-startScroll,a.dp(56),a.dp(32),a.dp(96));
+        int action=ChromeScrollPolicy.adaptiveDecision(hidden,dx,dy,y-startScroll,topSwipe,topScroll,nestedSwipe);
         if(action==ChromeScrollPolicy.NONE)return;
         decided=true;tracking=false;
         if(action==ChromeScrollPolicy.HIDE)hide();
@@ -328,7 +328,7 @@ final class DynamicChrome {
         a.frame.setTranslationY(0f);
         updateContentInsets();
         top.setTranslationY(-topHeight*(1f-openness));
-        progress.setTranslationY(-(topHeight+a.dp(2))*(1f-openness));
+        progress.setTranslationY(-(topHeight+progressHeight)*(1f-openness));
         top.setAlpha(openness);
     }
     private void finish(boolean open){
@@ -354,7 +354,7 @@ final class DynamicChrome {
         final int id=token;
         ValueAnimator anim=ValueAnimator.ofFloat(openness,target);motion=anim;
         anim.setDuration(Math.max(60L,Math.round((open?200f:180f)*distance)));
-        anim.setInterpolator(new PathInterpolator(.2f,0f,.25f,1f));
+        anim.setInterpolator(easing);
         anim.addUpdateListener(value->{if(!closed&&id==token)render((Float)value.getAnimatedValue());});
         anim.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator animation){

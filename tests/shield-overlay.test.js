@@ -70,4 +70,17 @@ assert.equal(filter.aliceFloatingPromo(aliceExplain,aliceRect,400,800,false,true
 assert.equal(filter.aliceFloatingPromo(aliceExplain,aliceRect,400,800,false,false,false),false);
 assert.equal(filter.aliceFloatingPromo(aliceExplain,aliceRect,400,800,true,true,true),false);
 assert.equal(filter.aliceFloatingPromo(aliceExplain,{left:0,top:0,right:400,bottom:800},400,800,true,true,false),false);
+const rutubeApp="Приложение RUTUBE\nВ нём удобнее. И есть скачивание видео\nУстановить";
+const rutubeNotice="Блокировщик рекламы и VPN лучше выключить\nОни могут мешать работе RUTUBE";
+assert.equal(filter.siteMode("rutube.ru","/"),"rutube");
+assert.equal(filter.siteMode("m.rutube.ru","/video/"),"rutube");
+assert.equal(filter.siteMode("rutube.ru.example.org","/"),"");
+assert.equal(filter.rutubePromo(rutubeApp),true);
+assert.equal(filter.rutubePromo(rutubeNotice),true);
+assert.equal(filter.rutubePromo("Видео о блокировщиках рекламы и VPN"),false);
+assert.equal(filter.rutubePromo("Приложение RUTUBE"),false);
+assert.equal(filter.rutubePromoBox(rutubeApp,{left:0,top:0,right:400,bottom:56},400,800,false),true);
+assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,bottom:735},400,800,false),true);
+assert.equal(filter.rutubePromoBox(rutubeApp,{left:0,top:0,right:400,bottom:800},400,800,false),false);
+assert.equal(filter.rutubePromoBox(rutubeNotice,{left:24,top:660,right:376,bottom:735},400,800,true),false);
 console.log("Shield overlay classifier smoke tests passed");

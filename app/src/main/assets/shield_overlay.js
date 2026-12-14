@@ -33,6 +33,7 @@
   function siteMode(host,path){
     const h=String(host||"").toLowerCase().replace(/\.$/,"");
     if(h==="zaycev.net"||h.endsWith(".zaycev.net"))return "music";
+    if(h==="rutube.ru"||h.endsWith(".rutube.ru"))return "rutube";
     if(/^(?:(?:www\.|m\.)?yandex\.(?:ru|com|by|kz)|ya\.ru)$/.test(h)&&/^\/search(?:\/|$)/.test(path||""))return "search";
     return "";
   }
@@ -110,6 +111,21 @@
     const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
     return w>=width*.60&&h>=height*.12&&h<=height*.58&&rect.bottom>=height*.68&&rect.top>=height*.25;
   }
+  // Match only the compact RUTUBE app promotion and advisory shown in
+  // the mobile UI, never the player, ordinary video cards or access checks.
+  function rutubePromo(text){
+    const t=String(text||"").replace(/\s+/g," ").trim();
+    if(!t||t.length>260)return false;
+    const install=/Приложение\s+RUTUBE/i.test(t)&&/В\s+н[её]м\s+удобнее/i.test(t)&&/Установить/i.test(t);
+    const advisory=/Блокировщик\s+рекламы\s+и\s+VPN\s+лучше\s+выключить/i.test(t)&&/Они\s+могут\s+мешать\s+работе\s+RUTUBE/i.test(t);
+    return install||advisory;
+  }
+  function rutubePromoBox(text,rect,width,height,containsContent){
+    if(containsContent||!rutubePromo(text)||!rect||width<=0||height<=0)return false;
+    const w=Math.min(rect.right,width)-Math.max(rect.left,0);
+    const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
+    return w>=width*.60&&h>=24&&h<=height*.26;
+  }
   function applyFilter(enabled,siteSpecific){
     const mode=siteMode(location.hostname,location.pathname);
     const old=window[KEY];
@@ -160,7 +176,10 @@
       if(!el||el===document.body||el===document.documentElement||hidden.has(el))return false;
       if(el.matches('html,body,main,article,nav,header,footer,[role="main"]')||el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
       const s=getComputedStyle(el);
-      const rect=el.getBoundingClientRect();const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
+      const rect=el.getBoundingClientRect();
+      if(mode==="rutube"&&visible(el)&&rutubePromoBox(el.innerText,rect,innerWidth,innerHeight,
+        !!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe')))return true;
+      const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
       if(!visible(el)||(!full&&!bottom&&!promo))return false;
       const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
@@ -190,7 +209,7 @@
       }
       // Start from what is actually covering the screen, including overlays
       // whose class name is randomized or whose HTML already existed.
-      for(const x of [.15,.5,.85])for(const y of [.08,.25,.5,.75,.88,.96]){
+      for(const x of [.15,.5,.85])for(const y of (mode==="rutube"?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
         let el=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,innerWidth*x)),Math.max(0,Math.min(innerHeight-1,innerHeight*y)));
         if(el){
           for(let depth=0;depth<4&&el.shadowRoot&&typeof el.shadowRoot.elementFromPoint==="function";depth++){
@@ -207,6 +226,17 @@
         const root=roots[i];
         if(root!==document&&!observedRoots.has(root)){observer.observe(root,observerOptions);observedRoots.add(root);}
         if(searching)for(const card of searchTargets(root)){if(!hidden.has(card)){rememberHide(card);if(hidden.has(card))searchHidden.add(card);}}
+        if(mode==="rutube"){
+          // Find exact short labels even if the banner is not at a sample
+          // point. Inspect bounded text candidates and their ancestors.
+          const labels=root.querySelectorAll('span,p,strong,b,h2,h3,div');
+          for(let n=0;n<Math.min(labels.length,2200);n++){
+            const el=labels[n];
+            if(el.childElementCount>3)continue;
+            const t=String(el.textContent||"").trim();
+            if(t.length<=260&&/Приложение\s+RUTUBE|Блокировщик\s+рекламы/i.test(t))add(el,false);
+          }
+        }
         const marked=root.querySelectorAll(selector);
         for(let n=0;n<Math.min(marked.length,350);n++)add(marked[n],false);
         if(mode||siteSpecific){
@@ -240,5 +270,5 @@
     }};
     queue();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox};
 })()

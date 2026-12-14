@@ -28,7 +28,7 @@ final class DownloadPanel {
     DownloadPanel(MainActivity activity){a=activity;manager=(DownloadManager)a.getSystemService(Context.DOWNLOAD_SERVICE);}
     private boolean alive(){return !a.isFinishing()&&!a.isDestroyed()&&!a.destroying;}
     private void toast(String message){if(alive())Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
-    private boolean valid(String url){try{java.net.URI u=new java.net.URI(url);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&url.length()<=16384;}catch(Exception ex){return false;}}
+    private boolean valid(String url){return BrowserSecurity.validHttps(url);}
     private String size(long n){if(n<0)return "Неизвестный размер";if(n==0)return "0 Б";if(n>=1073741824L)return String.format(Locale.getDefault(),"%.1f ГБ",n/1073741824.0);if(n>=1048576)return String.format(Locale.getDefault(),"%.1f МБ",n/1048576.0);if(n>=1024)return String.format(Locale.getDefault(),"%.0f КБ",n/1024.0);return n+" Б";}
     private String safeName(String name){
         if(name==null)name="download";name=name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}\\p{Cf}]","_").trim();
@@ -37,9 +37,17 @@ final class DownloadPanel {
         if(name.length()>120){int dot=name.lastIndexOf('.');String ext=dot>0&&name.length()-dot<=12?name.substring(dot):"";name=name.substring(0,120-ext.length())+ext;}
         return name;
     }
-    void offer(String url,String agent,String disposition,String mime,long length){
+    private BlobDownload blob;
+    void offer(android.webkit.WebView source,String url,String agent,String disposition,String mime,long length){
         if(!alive())return;
-        if(!valid(url)){toast("Поддерживаются прямые HTTPS-ссылки на файлы.");return;}
+        if(url!=null&&url.startsWith("blob:")){
+            if(blob!=null&&blob.busy()){toast("Дождитесь завершения текущей загрузки.");return;}
+            if(manager==null){toast("Системная служба загрузок недоступна.");return;}
+            blob=new BlobDownload(a,manager,this::show);
+            String name=safeName(URLUtil.guessFileName("https://download.invalid/file",disposition,mime));
+            blob.offer(source,url,name,mime,length);return;
+        }
+        if(!valid(url)){toast(url!=null&&url.startsWith("http:")?"Незащищённая HTTP-загрузка заблокирована. Нужна HTTPS-ссылка.":"Этот тип ссылки пока не поддерживается.");return;}
         if(manager==null){toast("Системная служба загрузок недоступна.");return;}
         String name=safeName(URLUtil.guessFileName(url,disposition,mime));
         String host=Uri.parse(url).getHost();
@@ -153,5 +161,5 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
-    void close(){handler.removeCallbacks(tick);generation++;if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+    void close(){if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

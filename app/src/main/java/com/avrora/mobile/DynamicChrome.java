@@ -23,7 +23,7 @@ final class DynamicChrome {
         handle=a.button("⌃",this::showImmediately);
         handle.setTextSize(18);handle.setContentDescription("Показать панели браузера");
         handle.setMinimumHeight(0);handle.setMinHeight(0);handle.setMinimumWidth(0);handle.setMinWidth(0);
-        handle.setPadding(0,0,0,0);handle.setBackground(a.rounded(a.panel,14));
+        handle.setPadding(0,0,0,0);android.graphics.drawable.GradientDrawable handleBg=a.rounded(a.amoled()?0xb3040607:0xb314212b,20);handleBg.setStroke(a.dp(1),a.amoled()?0x4055d6d5:0x5055d6d5);handle.setBackground(handleBg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(a.dp(76),a.dp(32));
         lp.gravity=Gravity.CENTER_HORIZONTAL;lp.topMargin=a.dp(2);lp.bottomMargin=a.dp(3);
         handle.setVisibility(View.GONE);a.root.addView(handle,lp);
@@ -86,7 +86,7 @@ final class DynamicChrome {
         hidden=false;transitioning=true;final int id=++token;
         handle.setVisibility(View.GONE);top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);
         top.setAlpha(0f);bottom.setAlpha(0f);
-        top.setTranslationY(-a.dp(62));bottom.setTranslationY(a.dp(62));
+        top.setTranslationY(-a.dp(54));bottom.setTranslationY(a.dp(53));
         top.animate().alpha(1f).translationY(0).setDuration(160).start();
         bottom.animate().alpha(1f).translationY(0).setDuration(160).withEndAction(()->{if(!closed&&id==token)transitioning=false;}).start();
     }

@@ -23,6 +23,15 @@ public class ShieldSmokeTest {
         expect(BrowserSecurity.validHttps("javascript:alert(1)"),false,"script scheme");
         expect(BrowserSecurity.validHttps("file:///data/local"),false,"local file");
         expect(BrowserSecurity.validHttps("https:///path"),false,"missing host");
+        expect(ShieldRules.blockedRequest("yandex.ru","/ads/system/context.js"),true,"YAN loader");
+        expect(ShieldRules.blockedRequest("yandex.ru","/ads/adfox/1092/getBulk/v2"),true,"adfox request");
+        expect(ShieldRules.blockedRequest("yastatic.net","/pcode/adfox/loader.js"),true,"adfox loader");
+        expect(ShieldRules.blockedRequest("yastatic.net","/partner-code-bundles/test.js"),true,"partner bundles");
+        expect(ShieldRules.blockedRequest("sub.yandexadexchange.net","/"),true,"ad exchange");
+        expect(ShieldRules.blockedRequest("yandex.ru","/search/"),false,"search allowed");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/home/fonts/font.woff2"),false,"ordinary CDN allowed");
+        expect(ShieldRules.blockedRequest("yandex.ru.example.org","/ads/system/context.js"),false,"domain boundary");
+        expect(ShieldRules.blockedRequest("zaycev.net","/music/"),false,"site content allowed");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

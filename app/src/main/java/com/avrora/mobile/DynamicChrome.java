@@ -31,8 +31,8 @@ final class DynamicChrome {
         this.a=a;this.top=top;this.bottom=bottom;
         topHeight=slotHeight(top);bottomHeight=slotHeight(bottom);
         progress=a.progress;
-        // Put the WebView behind the native chrome. Only the oval drawables
-        // paint a background; the surrounding pixels belong to the page.
+        // Bottom chrome floats over the page. Top chrome has a synchronized
+        // content inset so sticky website headers never sit under the address bar.
         FrameLayout.LayoutParams topParams=overlayParams(top,Gravity.TOP);
         FrameLayout.LayoutParams bottomParams=overlayParams(bottom,Gravity.BOTTOM);
         overlay=new FrameLayout(a);
@@ -69,13 +69,21 @@ final class DynamicChrome {
         lp.setMargins(old.leftMargin,old.topMargin,old.rightMargin,old.bottomMargin);
         return lp;
     }
-    // Start page and native security warnings retain their safe content area.
-    // Normal websites extend behind both floating panels.
+    // Always reserve the visible portion of the top toolbar. Only the
+    // bottom toolbar floats on ordinary websites. Home and native warnings
+    // keep their original full safe area.
     void setReserved(boolean value){
         reserved=value;
+        updateContentInsets();
+    }
+    private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
-        int t=value?topHeight+a.dp(2):0,b=value?bottomHeight:0;
-        if(lp.topMargin!=t||lp.bottomMargin!=b){lp.topMargin=t;lp.bottomMargin=b;a.frame.setLayoutParams(lp);}
+        int t=reserved?topHeight+a.dp(2):(int)Math.ceil((topHeight+a.dp(2))*openness);
+        int b=reserved?bottomHeight:0;
+        if(lp.topMargin!=t||lp.bottomMargin!=b){
+            lp.topMargin=t;lp.bottomMargin=b;
+            a.frame.setLayoutParams(lp);
+        }
     }
     private void showHandle(){
         if(handle.getParent()!=a.frame){
@@ -134,7 +142,9 @@ final class DynamicChrome {
     private static float clamp(float x){return Math.max(0f,Math.min(1f,x));}
     private void render(float fraction){
         openness=clamp(fraction);
-        // Only compositor-friendly transforms: no WebView layout per frame.
+        // Match the top content boundary to the moving toolbar. The lower
+        // toolbar still uses transforms only, with no reserved bottom strip.
+        updateContentInsets();
         top.setTranslationY(-topHeight*(1f-openness));
         bottom.setTranslationY(bottomHeight*(1f-openness)*.70f);
         progress.setTranslationY(-topHeight*(1f-openness));

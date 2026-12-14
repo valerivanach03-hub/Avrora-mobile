@@ -45,6 +45,12 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blockedRequest("yabs.yandex.com","/"),true,"Yandex ad server");
         expect(ShieldRules.blockedRequest("yandex.net","/ads/system/context.js"),true,"YAN alternate domain");
         expect(ShieldRules.blockedRequest("yandex.net","/images/logo.png"),false,"regular image");
+        expect(BackNavigation.previous(java.util.Arrays.asList("https://yandex.ru/search/?text=music","about:blank","https://zaycev.net/"),2,"https://zaycev.net/")==0,true,"back skips blank");
+        expect(BackNavigation.previous(java.util.Arrays.asList("about:blank","https://zaycev.net/"),1,"https://zaycev.net/")==-1,true,"no prior page");
+        expect(BackNavigation.previous(java.util.Arrays.asList("https://example.org/","https://zaycev.net/","https://zaycev.net/"),2,"https://zaycev.net/")==0,true,"skip duplicate");
+        java.util.ArrayList<String> retained=new java.util.ArrayList<>(java.util.Arrays.asList("https://yandex.ru/search/?text=music","https://zaycev.net/"));
+        expect("https://yandex.ru/search/?text=music".equals(BackNavigation.popPrevious(retained,"https://zaycev.net/")),true,"retained back");
+        expect(retained.isEmpty(),true,"retained consumed");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

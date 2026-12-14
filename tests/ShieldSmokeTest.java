@@ -106,6 +106,18 @@ public class ShieldSmokeTest {
         expect(ChromeScrollPolicy.startPull(24,30,12),false,"diagonal pull rejected");
         expect(ChromeScrollPolicy.abortPull(40,20,12),true,"horizontal drift aborts refresh");
         expect(ChromeScrollPolicy.abortPull(4,40,12),false,"vertical refresh remains armed");
+        long gib=1073741824L;
+        expect(DevicePerformancePolicy.baseTier(false,256,2*gib)==0,true,"2 GiB conservative budget");
+        expect(DevicePerformancePolicy.baseTier(false,256,3*gib)==1,true,"3 GiB balanced budget");
+        expect(DevicePerformancePolicy.baseTier(false,256,8*gib)==2,true,"large memory standard budget");
+        expect(DevicePerformancePolicy.baseTier(true,512,8*gib)==0,true,"Android low RAM flag takes priority");
+        expect(DevicePerformancePolicy.effectiveTier(true,2,2)==0,true,"critical pressure reduces preview budget");
+        expect(DevicePerformancePolicy.effectiveTier(false,0,2)==2,true,"Eco disabled retains normal preview budget");
+        expect(DevicePerformancePolicy.previewLimit(0)==4&&DevicePerformancePolicy.previewWidth(0)==160,true,"economical preview size");
+        expect(DevicePerformancePolicy.frameBudgetNs(60f)==16666667L,true,"60 Hz budget");
+        expect(DevicePerformancePolicy.frameBudgetNs(90f)==11111111L,true,"90 Hz budget");
+        expect(DevicePerformancePolicy.frameBudgetNs(120f)==8333333L,true,"120 Hz budget");
+        expect(DevicePerformancePolicy.frameBudgetNs(Float.NaN)==16666667L,true,"invalid display rate fallback");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

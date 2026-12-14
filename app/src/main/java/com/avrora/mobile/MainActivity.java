@@ -560,7 +560,7 @@ public class MainActivity extends Activity {
  private void captureOnSwitch(Tab t){if(t==null)return;long now=SystemClock.elapsedRealtime();if(t.previewGeneration==t.navigationGeneration&&now-t.previewCapturedAt<800L&&previews.get(t)!=null)return;capture(t);}
  void capture(Tab t){WebView w=t==null?null:t.web;if(w==null||w.getWidth()<1||w.getHeight()<1)return;try{int width=previewWidth(),height=Math.max(1,Math.min(width*3/2,(int)((float)width*w.getHeight()/w.getWidth())));android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.RGB_565);android.graphics.Canvas c=new android.graphics.Canvas(bm);c.scale((float)width/w.getWidth(),(float)width/w.getWidth());w.draw(c);previews.put(t,bm);t.previewCapturedAt=SystemClock.elapsedRealtime();t.previewGeneration=t.navigationGeneration;}catch(RuntimeException ignored){}}
  TextView label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color==teal?accentText():color==Color.WHITE?fg:color);return v;}
- String site(String u){if(u==null)return "Стартовая страница";String h=Uri.parse(u).getHost();return h==null?"Стартовая страница":h.replaceFirst("^www[.]","");}
+ String site(String u){if(u==null)return "Стартовая страница";String h=Uri.parse(u).getHost();return h==null?"Стартовая страница":h.startsWith("www.")?h.substring(4):h;}
  void confirmClearHistory(Dialog parent){
      AlertDialog confirm=new AlertDialog.Builder(this,dialogTheme()).setTitle("Очистить историю?").setMessage("Все записи истории посещений будут удалены. Закладки, открытые вкладки, cookies и кэш останутся. Отменить удаление нельзя.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(x,y)->{
          java.util.HashSet<String> bookmarks=new java.util.HashSet<>(items("bookmarks"));
@@ -573,49 +573,82 @@ public class MainActivity extends Activity {
      confirm.show();confirm.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xffffb4b4);
  }
  void showList(String k,String title){Dialog d=new Dialog(this);LinearLayout l=sheet(d,title,this::menu);ArrayList<String>a=items(k);if("history".equals(k)&&!a.isEmpty()){Button clear=button("Очистить историю",()->confirmClearHistory(d));clear.setTextSize(15);clear.setTextColor(0xffffb4b4);clear.setContentDescription("Очистить всю историю посещений");android.graphics.drawable.GradientDrawable surface=rounded(bg,14);surface.setStroke(dp(1),0x66ff9a9a);clear.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ff9a9a),surface,null));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.bottomMargin=dp(12);l.addView(clear,cp);}if(a.isEmpty()){TextView empty=label(k.equals("history")?"История пока пуста":"Нет сохранённых закладок",16,muted);empty.setPadding(0,dp(24),0,dp(24));l.addView(empty);}for(String u:a){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setBackground(rounded(bg,16));r.setPadding(dp(12),dp(10),dp(6),dp(10));LinearLayout info=new LinearLayout(this);info.setOrientation(1);TextView name=label(prefs.getString("title:"+u,site(u)),16,fg);name.setMaxLines(2);info.addView(name);info.addView(label(site(u),12,muted));r.addView(info,new LinearLayout.LayoutParams(0,-2,1));info.setOnClickListener(v->{d.dismiss();go(u);});Button del=button("×",()->{a.remove(u);prefs.edit().putString(k,android.text.TextUtils.join("\n",a)).apply();d.dismiss();showList(k,title);});del.setContentDescription("Удалить запись");r.addView(del,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);l.addView(r,lp);}action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);}
+ private final class TabCard {
+     final LinearLayout card;
+     final TextView number,title,domain;
+     final Button close;
+     final ImageView image;
+     final android.graphics.drawable.GradientDrawable surface;
+     TabCard(){
+         card=new LinearLayout(MainActivity.this);card.setOrientation(1);card.setPadding(dp(10),dp(8),dp(10),dp(10));
+         surface=rounded(bg,18);
+         card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),surface,null));
+         LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
+         LinearLayout info=new LinearLayout(MainActivity.this);info.setOrientation(1);info.setPadding(dp(2),dp(2),dp(8),dp(4));
+         number=label("",11,muted);number.setMaxLines(1);info.addView(number,new LinearLayout.LayoutParams(-1,-2));
+         title=label("",15,fg);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(0,dp(3),0,dp(2));info.addView(title,new LinearLayout.LayoutParams(-1,-2));
+         domain=label("",12,muted);domain.setSingleLine(true);domain.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(domain,new LinearLayout.LayoutParams(-1,-2));
+         header.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+         close=button("×",()->{});close.setTextSize(21);header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
+         card.addView(header,new LinearLayout.LayoutParams(-1,-2));
+         image=new ImageView(MainActivity.this);image.setBackground(rounded(panel,12));image.setClipToOutline(true);
+         LinearLayout.LayoutParams imageLp=new LinearLayout.LayoutParams(-1,dp(136));imageLp.topMargin=dp(8);card.addView(image,imageLp);
+         card.setFocusable(true);card.setTag(this);
+         card.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+     }
+     void bind(Tab t,int order,Runnable open,Runnable remove){
+         boolean selected=t==current;
+         surface.setStroke(dp(selected?2:1),selected?teal:line);
+         number.setText((order<10?"0":"")+order+(selected?"  ·  Активная":""));
+         number.setTextColor(selected?accentText():muted);
+         String host=site(t.url);title.setText(t.title==null||t.title.trim().isEmpty()?host:t.title);domain.setText(host);
+         close.setContentDescription("Закрыть вкладку "+order);close.setOnClickListener(v->remove.run());
+         image.setContentDescription("Превью вкладки "+order);
+         android.graphics.Bitmap bm=previews.get(t);
+         // Reset recycled image state before binding the next tab.
+         if(bm!=null){image.setPadding(0,0,0,0);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(bm);}
+         else{image.setPadding(0,dp(24),0,dp(24));image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);image.setImageResource(R.drawable.logo);}
+         card.setOnClickListener(v->open.run());
+     }
+ }
  void tabMenu(){
-     capture(current);Dialog d=new Dialog(this);
+     captureOnSwitch(current);Dialog d=new Dialog(this);
      LinearLayout outer=new LinearLayout(this);outer.setOrientation(1);outer.setPadding(dp(16),dp(14),dp(16),dp(12));outer.setBackground(rounded(panel,24));
      LinearLayout top=row();top.setBackgroundColor(Color.TRANSPARENT);top.setGravity(Gravity.CENTER_VERTICAL);
      TextView heading=label("Вкладки · "+pages.size(),22,teal);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
      Button done=button("Готово",d::dismiss);done.setTextSize(14);top.addView(done,new LinearLayout.LayoutParams(dp(88),dp(44)));outer.addView(top,new LinearLayout.LayoutParams(-1,-2));
      action(outer,"+ Новая вкладка",()->{d.dismiss();newTab();});
-     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
-     LinearLayout list=new LinearLayout(this);list.setOrientation(1);list.setGravity(Gravity.TOP);scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
-     outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-     Runnable render=()->{
-         list.removeAllViews();heading.setText("Вкладки · "+pages.size());
-         ArrayList<Tab> ordered=new ArrayList<>(pages);
-         for(int idx=ordered.size()-1;idx>=0;idx--){
-             Tab w=ordered.get(idx);boolean selected=w==current;int order=idx+1;
-             LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(10),dp(8),dp(10),dp(10));
-             android.graphics.drawable.GradientDrawable surface=rounded(bg,18);surface.setStroke(dp(selected?2:1),selected?teal:line);
-             card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),surface,null));
-             LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
-             LinearLayout info=new LinearLayout(this);info.setOrientation(1);info.setPadding(dp(2),dp(2),dp(8),dp(4));
-             TextView number=label(String.format(java.util.Locale.US,"%02d",order)+(selected?"  ·  Активная":""),11,selected?teal:muted);number.setMaxLines(1);info.addView(number,new LinearLayout.LayoutParams(-1,-2));
-             String name=w.title==null||w.title.trim().isEmpty()?site(w.url):w.title;
-             TextView title=label(name,15,fg);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(0,dp(3),0,dp(2));info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-             TextView domain=label(site(w.url),12,muted);domain.setSingleLine(true);domain.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(domain,new LinearLayout.LayoutParams(-1,-2));
-             header.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-             Button close=button("×",()->{});close.setTextSize(21);close.setContentDescription("Закрыть вкладку "+order);close.setOnClickListener(v->{int fromTop=scroll.getScrollY();closeTab(w);if(pages.isEmpty()||current==null){d.dismiss();return;}d.dismiss();tabMenuAt(fromTop);});
-             header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));card.addView(header,new LinearLayout.LayoutParams(-1,-2));
-             ImageView img=new ImageView(this);img.setBackground(rounded(panel,12));img.setClipToOutline(true);img.setContentDescription("Превью вкладки "+order);
-             android.graphics.Bitmap bm=previews.get(w);
-             if(bm!=null){img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImageBitmap(bm);}else{img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);img.setImageResource(R.drawable.logo);img.setPadding(0,dp(24),0,dp(24));}
-             LinearLayout.LayoutParams imageLp=new LinearLayout.LayoutParams(-1,dp(136));imageLp.topMargin=dp(8);card.addView(img,imageLp);
-             card.setOnClickListener(v->{d.dismiss();select(w);});card.setFocusable(true);
-             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);list.addView(card,lp);
+     ListView list=new ListView(this);list.setBackgroundColor(Color.TRANSPARENT);list.setCacheColorHint(Color.TRANSPARENT);
+     list.setDivider(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));list.setDividerHeight(dp(9));
+     list.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));list.setVerticalScrollBarEnabled(false);
+     list.setItemsCanFocus(true);list.setClipToPadding(false);list.setPadding(0,0,0,dp(9));
+     outer.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+     BaseAdapter adapter=new BaseAdapter(){
+         @Override public int getCount(){return pages.size();}
+         @Override public Tab getItem(int position){return pages.get(pages.size()-1-position);}
+         @Override public long getItemId(int position){return position;}
+         @Override public View getView(int position,View convertView,android.view.ViewGroup parent){
+             Tab t=getItem(position);
+             TabCard holder=convertView!=null&&convertView.getTag() instanceof TabCard?(TabCard)convertView.getTag():new TabCard();
+             holder.bind(t,pages.size()-position,()->{d.dismiss();select(t);},()->{
+                 if(!pages.contains(t)||destroying)return;
+                 int first=list.getFirstVisiblePosition();
+                 View firstView=list.getChildAt(0);int offset=firstView==null?0:firstView.getTop();
+                 Tab anchor=first>=0&&first<getCount()?getItem(first):null;
+                 closeTab(t);
+                 if(current==null||pages.isEmpty()){d.dismiss();return;}
+                 heading.setText("Вкладки · "+pages.size());notifyDataSetChanged();
+                 int anchorIndex=pages.indexOf(anchor);
+                 int target=anchorIndex>=0?pages.size()-1-anchorIndex:Math.min(first,pages.size()-1);
+                 list.setSelectionFromTop(Math.max(0,target),offset);
+             });
+             return holder.card;
          }
      };
-     render.run();d.setContentView(outer);d.show();Window win=d.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);int h=aTabSheetHeight();win.setLayout(-1,h);}
-     final int fromTop=tabScrollPosition;tabScrollPosition=0;
+     list.setAdapter(adapter);
+     d.setContentView(outer);d.show();Window win=d.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);win.setLayout(-1,aTabSheetHeight());if(fullScreen)applyFullScreen(win,true);}
      outer.setFocusableInTouchMode(true);outer.requestFocus();
-     scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){public void onLayoutChange(View view,int left,int top,int right,int bottom,int oldLeft,int oldTop,int oldRight,int oldBottom){scroll.removeOnLayoutChangeListener(this);scroll.scrollTo(0,Math.min(fromTop,Math.max(0,list.getHeight()-scroll.getHeight())));}});
-     scroll.post(()->scroll.scrollTo(0,Math.min(fromTop,Math.max(0,list.getHeight()-scroll.getHeight()))));
  }
- int tabScrollPosition=0;
- void tabMenuAt(int scrollY){tabScrollPosition=scrollY;tabMenu();}
  int aTabSheetHeight(){int h=root!=null&&root.getHeight()>0?root.getHeight():getResources().getDisplayMetrics().heightPixels;return Math.max(dp(240),(int)(h*.83f));}
  void menuAction(LinearLayout l,String text,String icon,Runnable run){Button v=button(text,run);v.setTextSize(16);v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);Glyph glyph=new Glyph(icon);glyph.setBounds(0,0,dp(26),dp(26));v.setCompoundDrawablesRelative(glyph,null,null,null);v.setCompoundDrawablePadding(dp(16));v.setPadding(dp(10),0,dp(12),0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.bottomMargin=dp(4);l.addView(v,lp);}
  void clearDataMenu(){

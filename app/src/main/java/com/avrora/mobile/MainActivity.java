@@ -163,13 +163,19 @@ public class MainActivity extends Activity {
  String shieldHost(String url){try{return ShieldRules.host(Uri.parse(url==null?"":url).getHost());}catch(RuntimeException e){return "";}}
  String shieldOverlayScript;
  String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try(InputStream in=getAssets().open("shield_overlay.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);shieldOverlayScript=out.toString("UTF-8");}catch(IOException e){shieldOverlayScript="";}return shieldOverlayScript;}
+ private final String[] cosmeticScripts=new String[4];
  void applyShieldCosmetics(Tab t,WebView v){
-     if(!secureUrl(t.url))return;
-     boolean overlay=shieldFor(t.url)&&shieldCosmetic&&ShieldRules.filterPage(t.url);
-     String css=overlay?ShieldRules.COSMETIC_CSS:"";
-     boolean targeted=ShieldRules.matches(shieldHost(t.url),"zaycev.net")||ShieldRules.mailArticleHost(shieldHost(t.url));
-     String script=overlayScript();
-     String js="(function(){try{var id='avrora-shield-style',s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}s.textContent="+org.json.JSONObject.quote(css)+";"+(script.isEmpty()?"":script+".applyFilter("+overlay+","+targeted+");")+"}catch(e){}})();";
+     String url=t.url;if(!secureUrl(url))return;
+     String host=shieldHost(url);
+     boolean overlay=shield&&!shieldExceptions.contains(host)&&shieldCosmetic&&ShieldRules.filterPage(url);
+     boolean targeted=ShieldRules.matches(host,"zaycev.net")||ShieldRules.mailArticleHost(host);
+     int slot=(overlay?2:0)|(targeted?1:0);
+     String js=cosmeticScripts[slot];
+     if(js==null){
+         String css=overlay?ShieldRules.COSMETIC_CSS:"",script=overlayScript();
+         js="(function(){try{var id='avrora-shield-style',s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}var css="+org.json.JSONObject.quote(css)+";if(s.textContent!==css)s.textContent=css;"+(script.isEmpty()?"":script+".applyFilter("+overlay+","+targeted+");")+"}catch(e){}})();";
+         cosmeticScripts[slot]=js;
+     }
      v.evaluateJavascript(js,null);
  }
  boolean openPopup(Tab source,WebView view,boolean gesture,Message message){

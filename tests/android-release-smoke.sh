@@ -35,12 +35,21 @@ adb shell am force-stop "$PACKAGE"
 adb install -r "$APK"
 start_app reinstall
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory.txt
+# Exercise repeated pause/resume transitions and retain comparable diagnostics.
+for cycle in 1 2 3 4; do
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  start_app "cycle-$cycle"
+done
+adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-after-cycles.txt
 {
   echo '### Android 15 release smoke test'
   echo
   echo 'Fresh installation, cold start, resume, process restart and same-APK replacement passed.'
+  echo 'Four additional background/foreground cycles passed without a detected process crash.'
+  echo 'Memory dumps are snapshots, not proof of leak-free operation.'
   echo 'Startup timings are emulator measurements, not physical-device benchmarks.'
-  for label in cold-start resume process-restart reinstall; do
+  for label in cold-start resume process-restart reinstall cycle-{1..4}; do
     echo
     echo "$label:"
     grep -E '^(TotalTime|WaitTime|Status):' "build-smoke/$label.txt" || true

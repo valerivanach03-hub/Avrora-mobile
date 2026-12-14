@@ -16,7 +16,7 @@ final class DynamicChrome {
     private final View top,bottom;
     private final FrameLayout overlay;
     private final View progress;
-    private boolean reserved;
+    private boolean reserved,securityReserved;
     private final int topHeight,bottomHeight;
     private ValueAnimator motion;
     private float openness=1f;
@@ -48,7 +48,7 @@ final class DynamicChrome {
         pp.topMargin=topHeight;overlay.addView(progress,pp);
         // Child drawing order keeps chrome above the page without an outer shadow.
         top.setElevation(0f);bottom.setElevation(0f);progress.setElevation(0f);
-        setReserved(true);
+        setReserved(true,false);
         accessibility=(AccessibilityManager)a.getSystemService(Context.ACCESSIBILITY_SERVICE);
         handle=a.button("⌃",this::showAnimated);
         handle.setTextSize(18);handle.setContentDescription("Показать панели браузера");
@@ -69,17 +69,17 @@ final class DynamicChrome {
         lp.setMargins(old.leftMargin,old.topMargin,old.rightMargin,old.bottomMargin);
         return lp;
     }
-    // Always reserve the visible portion of the top toolbar. Only the
-    // bottom toolbar floats on ordinary websites. Home and native warnings
-    // keep their original full safe area.
-    void setReserved(boolean value){
-        reserved=value;
+    // Keep the address bar separate from sticky site headers. The bottom
+    // toolbar floats even while leaving or entering Home; only a native
+    // security warning needs a reserved bottom action area.
+    void setReserved(boolean value,boolean security){
+        reserved=value;securityReserved=security;
         updateContentInsets();
     }
     private void updateContentInsets(){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)a.frame.getLayoutParams();
         int t=reserved?topHeight+a.dp(2):(int)Math.ceil((topHeight+a.dp(2))*openness);
-        int b=reserved?bottomHeight:0;
+        int b=securityReserved?bottomHeight:0;
         if(lp.topMargin!=t||lp.bottomMargin!=b){
             lp.topMargin=t;lp.bottomMargin=b;
             a.frame.setLayoutParams(lp);

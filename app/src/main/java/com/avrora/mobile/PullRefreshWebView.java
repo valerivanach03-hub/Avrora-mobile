@@ -80,18 +80,17 @@ final class PullRefreshWebView extends WebView {
         if(a.dynamicChrome!=null)a.dynamicChrome.touch(this,event);
         return super.dispatchTouchEvent(event);
     }
-    @Override protected void onScrollChanged(int x,int y,int oldX,int oldY){
-        super.onScrollChanged(x,y,oldX,oldY);
-        if(a!=null&&a.dynamicChrome!=null)a.dynamicChrome.scrolled(this,y);
-    }
     @Override public boolean onTouchEvent(MotionEvent event){
         final int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
-            candidate=eligible()&&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&startX>edge&&startX<getWidth()-edge;
+            candidate=startX>edge&&startX<getWidth()-edge
+                &&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&eligible();
             boolean handled=super.onTouchEvent(event);
-            WebView.HitTestResult hit=getHitTestResult();
-            if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)candidate=false;
+            if(candidate){
+                WebView.HitTestResult hit=getHitTestResult();
+                if(hit!=null&&hit.getType()==WebView.HitTestResult.EDIT_TEXT_TYPE)candidate=false;
+            }
             return handled;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){
@@ -114,7 +113,7 @@ final class PullRefreshWebView extends WebView {
                 }
             }
             if(dragging){
-                if(!eligible()||event.getPointerCount()!=1||Math.abs(dx)>Math.max(slop,Math.max(0,dy)*.8f)){aborted=true;armed=false;hideIndicator();}
+                if(!aborted&&(event.getPointerCount()!=1||Math.abs(dx)>Math.max(slop,Math.max(0,dy)*.8f)||!eligible())){aborted=true;armed=false;hideIndicator();}
                 if(!aborted)updateIndicator(Math.max(0,dy));
                 return true;
             }

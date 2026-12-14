@@ -23,7 +23,10 @@ final class AvroraUpdater {
     static final String CERT="90edea0cb6067e8e527d40dd5c4969c6ec2810c0bb57bb4a2de632dd6612ab29";
     static final long LIMIT=64L*1024*1024, INTERVAL=6L*60*60*1000;
     final MainActivity a;
-    boolean busy, prompt;
+    boolean busy, prompt, closed;
+    private int startupRetries;
+    private final Handler retryHandler=new Handler(Looper.getMainLooper());
+    private final Runnable retryStartup=()->{if(!closed&&visible())autoCheck();};
     Dialog updateDialog;
     TextView downloadStatus,downloadAmount;
     ProgressBar downloadBar;
@@ -38,21 +41,43 @@ final class AvroraUpdater {
         Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Обновление AVRORA",a::settings);
         long currentCode=0;try{currentCode=installedCode();}catch(Exception ignored){}l.addView(versionBlock("Установлена версия",installedName(),"Сборка "+currentCode,false),new LinearLayout.LayoutParams(-1,-2));gap(l,10);
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
-        auto.setOnCheckedChangeListener((v,on)->a.prefs.edit().putBoolean("auto_update",on).apply());l.addView(auto);
+        auto.setOnCheckedChangeListener((v,on)->{a.prefs.edit().putBoolean("auto_update",on).apply();if(!on)retryHandler.removeCallbacks(retryStartup);});l.addView(auto);
         a.action(l,"Проверить обновления",()->{d.dismiss();check(true);});
         a.action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
     }
-    void autoCheck(){if(!a.prefs.getBoolean("auto_update",true))return;long last=a.prefs.getLong("update_checked",0),now=System.currentTimeMillis();if(now>=last&&now-last<INTERVAL)return;check(false);}
+    // A clean install or a different installed build must never inherit the six-hour cooldown.
+    boolean startupCheckRequired(){
+        try{return a.prefs.getLong("update_checked_build",-1L)!=installedCode();}catch(Exception e){return true;}
+    }
+    void autoCheck(){
+        if(closed||!a.prefs.getBoolean("auto_update",true))return;
+        long last=a.prefs.getLong("update_checked",0),now=System.currentTimeMillis();
+        if(!startupCheckRequired()&&last>0&&now>=last&&now-last<INTERVAL)return;
+        check(false);
+    }
     static final class Release {long code,size;String name,url,digest;}
     void check(boolean manual){
+        if(closed)return;
         if(busy||prompt){if(manual)toast("Проверка уже выполняется");return;}
+        retryHandler.removeCallbacks(retryStartup);
         busy=true;if(manual)toast("Проверяем обновления…");
         new Thread(()->{
-            Release release=null;String error=null;
-            try{release=findRelease();a.prefs.edit().putLong("update_checked",System.currentTimeMillis()).apply();}
+            Release release=null;String error=null;long build=-1L;
+            try{build=installedCode();release=findRelease();}
             catch(Exception e){error="Не удалось проверить обновления. Попробуйте позже.";}
-            final Release r=release;final String err=error;
-            a.runOnUiThread(()->{busy=false;if(!visible())return;if(err!=null){if(manual)toast(err);return;}if(r==null){if(manual)toast("Установлена актуальная версия");return;}offer(r);});
+            final Release r=release;final String err=error;final long checkedBuild=build;
+            a.runOnUiThread(()->{
+                busy=false;if(closed||!visible())return;
+                if(err!=null){
+                    if(manual)toast(err);
+                    if(a.prefs.getBoolean("auto_update",true)&&startupCheckRequired()&&startupRetries<2){startupRetries++;retryHandler.postDelayed(retryStartup,15000L);}
+                    return;
+                }
+                startupRetries=0;
+                a.prefs.edit().putLong("update_checked",System.currentTimeMillis()).putLong("update_checked_build",checkedBuild).apply();
+                if(r==null){if(manual)toast("Установлена актуальная версия");return;}
+                offer(r);
+            });
         },"avrora-update-check").start();
     }
     static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.US,"%02x",v&255));return s.toString();}
@@ -61,7 +86,7 @@ final class AvroraUpdater {
         URL u=new URL(address);
         for(int i=0;i<6;i++){
             if(!allowed(u))throw new IOException("Untrusted update host");
-            HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","Avrora-Mobile-Updater");if(json)c.setRequestProperty("Accept","application/vnd.github+json");
+            HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","Avrora-Mobile-Updater");if(json){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");c.setRequestProperty("Accept","application/vnd.github+json");}
             int status=c.getResponseCode();
             if(status>=300&&status<400){String next=c.getHeaderField("Location");c.disconnect();if(next==null)throw new IOException("Redirect");u=new URL(u,next);continue;}
             if(status!=200){c.disconnect();throw new IOException("HTTP "+status);}return c;
@@ -97,7 +122,7 @@ final class AvroraUpdater {
     }
     void showPanel(Dialog d){updateDialog=d;d.setOnDismissListener(x->{if(updateDialog==d){updateDialog=null;downloadStatus=null;downloadAmount=null;downloadBar=null;}prompt=false;});d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(390),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}}
     void dismissPanel(){Dialog d=updateDialog;if(d!=null)d.dismiss();}
-    void close(){dismissPanel();}
+    void close(){closed=true;retryHandler.removeCallbacks(retryStartup);dismissPanel();}
     LinearLayout versionBlock(String caption,String version,String build,boolean next){
         LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setGravity(Gravity.CENTER);block.setPadding(a.dp(6),a.dp(10),a.dp(6),a.dp(10));block.setBackground(surface(next?(a.amoled()?0xff10282a:0xff183c40):a.bg,14,next?0x8055d6d5:a.line));
         block.addView(centered(caption,11,a.muted));gap(block,4);TextView value=centered(version,19,next?a.teal:a.fg);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(value);gap(block,3);block.addView(centered(build,11,a.muted));return block;

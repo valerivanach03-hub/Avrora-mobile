@@ -277,16 +277,21 @@ public class MainActivity extends Activity {
  void select(Tab t){if(t==null||!pages.contains(t)||destroying)return;if(current==t&&active!=null)return;revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost)applyShieldCosmetics(t,active,true);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
  private long selectionCounter;
  private int ramTier=2,heapClassMb,ecoReleased,memoryPressureLevel,memoryPressureEvents;
+ private long totalRamBytes;
  private long memoryPressureUntil;
  private boolean webTimersPaused;
  private void initEcoProfile(){
      ActivityManager manager=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
-     if(manager!=null){heapClassMb=manager.getMemoryClass();ramTier=manager.isLowRamDevice()||heapClassMb<=128?0:heapClassMb<=192?1:2;}
+     if(manager!=null){
+         heapClassMb=manager.getMemoryClass();
+         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);totalRamBytes=info.totalMem;
+         ramTier=DevicePerformancePolicy.baseTier(manager.isLowRamDevice(),heapClassMb,totalRamBytes);
+     }
      applyPreviewBudget();
  }
- private int effectiveRamTier(){return eco?Math.max(0,ramTier-memoryPressureLevel):2;}
- private int previewLimit(){int tier=effectiveRamTier();return tier==0?4:tier==1?8:12;}
- private int previewWidth(){int tier=effectiveRamTier();return tier==0?160:tier==1?200:240;}
+ private int effectiveRamTier(){return DevicePerformancePolicy.effectiveTier(eco,ramTier,memoryPressureLevel);}
+ private int previewLimit(){return DevicePerformancePolicy.previewLimit(effectiveRamTier());}
+ private int previewWidth(){return DevicePerformancePolicy.previewWidth(effectiveRamTier());}
  private void noteMemoryPressure(boolean critical){
      long now=SystemClock.elapsedRealtime();
      if(now>=memoryPressureUntil)memoryPressureLevel=0;
@@ -297,18 +302,18 @@ public class MainActivity extends Activity {
  private void refreshMemoryProfile(){
      if(memoryPressureLevel!=0&&SystemClock.elapsedRealtime()>=memoryPressureUntil){memoryPressureLevel=0;applyPreviewBudget();}
  }
- private String ecoProfileName(){return !eco?"Выключен":ramTier==0?"Экономный":ramTier==1?"Сбалансированный":"Стандартный";}
+ private String ecoProfileName(){int tier=effectiveRamTier();return !eco?"Выключен":tier==0?"Экономный":tier==1?"Сбалансированный":"Стандартный";}
  private void applyPreviewBudget(){int limit=previewLimit();if(previews.maxSize()!=limit)previews.resize(limit);}
  private void releaseEcoTab(Tab t){release(t);ecoReleased++;}
  private final Runnable idleHomeTrim=()->{
      if(!eco||stopped||destroying)return;
      // Only discard browser-generated home pages, never a live website in normal use.
-     Tab keep=null;if(ramTier!=0)for(Tab t:pages)if(canTrimHome(t)&&(keep==null||t.lastSelected>keep.lastSelected))keep=t;
+     refreshMemoryProfile();Tab keep=null;if(effectiveRamTier()!=0)for(Tab t:pages)if(canTrimHome(t)&&(keep==null||t.lastSelected>keep.lastSelected))keep=t;
      boolean changed=false;for(Tab t:pages)if(t!=keep&&canTrimHome(t)){releaseEcoTab(t);changed=true;}
      if(changed)scheduleSessionSave();
  };
  private boolean canTrimHome(Tab t){return t!=current&&t.web!=null&&t.homeRequested&&t.url.isEmpty()&&t.securityError.isEmpty()&&t.web!=fileOwner&&t!=photoTab;}
- private void scheduleIdleHomeTrim(){if(root==null)return;root.removeCallbacks(idleHomeTrim);if(eco&&!stopped&&!destroying)root.postDelayed(idleHomeTrim,ramTier==0?800L:1200L);}
+ private void scheduleIdleHomeTrim(){if(root==null)return;root.removeCallbacks(idleHomeTrim);if(eco&&!stopped&&!destroying)root.postDelayed(idleHomeTrim,effectiveRamTier()==0?800L:1200L);}
  private void setTabPaused(Tab t,boolean paused){
      WebView web=t.web;if(web==null||t.webPaused==paused)return;
      // Keep the cosmetic scheduler asleep even when a detached WebView
@@ -986,13 +991,16 @@ public class MainActivity extends Activity {
      diagnosticRow(resources,"Java-память",heap+" МБ",false);
      diagnosticRow(resources,"Остановки WebView",Integer.toString(rendererStops),false);
      diagnosticRow(resources,"Профиль Eco",ecoProfileName(),false);
+     diagnosticRow(resources,"ОЗУ устройства",totalRamBytes>0?(totalRamBytes/1048576L)+" МБ":"—",false);
+     diagnosticRow(resources,"Лимит Java heap",heapClassMb>0?heapClassMb+" МБ":"—",false);
      refreshMemoryProfile();
      diagnosticRow(resources,"Кэш превью",previewLimit()+" · "+previewWidth()+" px",false);
      diagnosticRow(resources,"Давление на память",memoryPressureLevel==0?"Норма":memoryPressureLevel==1?"Повышенное":"Критическое",false);
      diagnosticRow(resources,"Сигналы нехватки памяти",Integer.toString(memoryPressureEvents),false);
      diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(ecoReleased),false);
      LinearLayout frames=settingsGroup(l,"Плавность интерфейса");
-     diagnosticRow(frames,"Частота экрана при запуске окна",frameStats.rate(),false);
+     diagnosticRow(frames,"Текущая частота экрана",frameStats.rate(),false);
+     diagnosticRow(frames,"Бюджет кадра",frameStats.budget(),true);
      diagnosticRow(frames,"Измеренные кадры окна",frameStats.count(),false);
      diagnosticRow(frames,"Среднее время кадра",frameStats.average(),true);
      diagnosticRow(frames,"Максимальное время кадра",frameStats.maximum(),true);

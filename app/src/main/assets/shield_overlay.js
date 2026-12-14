@@ -133,7 +133,7 @@
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
-    let dead=false, timer=0, observer;
+    let dead=false, timer=0, timerDue=0, observer;
     function rememberHide(el){
       if(hidden.has(el)){
         if(el.style.getPropertyValue("display")!=="none"||el.style.getPropertyPriority("display")!=="important")el.style.setProperty("display","none","important");
@@ -144,8 +144,8 @@
       el.setAttribute(MARK,"1");
       el.style.setProperty("display","none","important");
     }
-    function visible(el){
-      const s=getComputedStyle(el);
+    function visible(el,style){
+      const s=style||getComputedStyle(el);
       return s.display!=="none"&&s.visibility!=="hidden"&&Number(s.opacity)!==0;
     }
     function hasLabel(el){
@@ -174,29 +174,33 @@
     }
     function isAd(el,topHit){
       if(!el||el===document.body||el===document.documentElement||hidden.has(el))return false;
-      if(el.matches('html,body,main,article,nav,header,footer,[role="main"]')||el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
+      if(el.matches('html,body,main,article,nav,header,footer,[role="main"]'))return false;
       const s=getComputedStyle(el);
+      if(!visible(el,s))return false;
       const rect=el.getBoundingClientRect();
-      if(mode==="rutube"&&visible(el)&&rutubePromoBox(el.innerText,rect,innerWidth,innerHeight,
-        !!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe')))return true;
       const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
-      if(!visible(el)||(!full&&!bottom&&!promo))return false;
+      const rutube=mode==="rutube"&&rutubePromoBox(el.innerText,rect,innerWidth,innerHeight,false);
+      // Reject impossible geometry before walking large descendant trees.
+      if(!full&&!bottom&&!promo&&!rutube)return false;
+      if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
+      if(rutube&&!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe'))return true;
+      if(!full&&!bottom&&!promo)return false;
       const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
       const text=(el.innerText||"").trim();
-      const standalone=hasLabel(el);
+      let standalone;
       if(mode==="search"&&aliceFloatingPromo(text,rect,innerWidth,innerHeight,topHit,positioned,!!el.querySelector('form,input,textarea,video,audio,.serp-item,.Organic')))return true;
-      if(mode==="music"&&full&&topHit&&adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;
+      if(mode==="music"&&full&&topHit){standalone=hasLabel(el);if(adGrid(text,standalone)&&!el.querySelector('form,input,textarea,video,audio'))return true;}
       if((full||bottom)&&frameAd(el)&&(positioned||topHit))return true;
       if(!positioned||(!full&&!bottom))return false;
       if(el.matches(AD_SELECTOR+","+AD_FRAME)||el.querySelector(AD_SELECTOR+","+AD_FRAME))return true;
       if(siteSpecific&&el.matches(".trg-banners"))return true;
       // Avoid interpreting an entire application shell as an ad.
       if(text.length>4000)return false;
-      return adText(text,siteSpecific&&topHit,standalone);
+      return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }
     function scan(){
-      timer=0;if(dead||!document.body||document.hidden)return;
+      timer=0;timerDue=0;if(dead||!document.body||document.hidden)return;
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
@@ -252,19 +256,33 @@
       // Prefer the ad container over its individual pieces, but not the main site.
       for(const el of hits){if(!hits.some(other=>other!==el&&other.contains(el)))rememberHide(el);}
     }
-    function queue(){if(!dead&&!timer)timer=setTimeout(scan,120);}
+    function schedule(delay){
+      if(dead||document.hidden)return;
+      const due=Date.now()+delay;
+      // A mutation can advance a pending scroll scan; continuous events
+      // cannot postpone an already scheduled scan indefinitely.
+      if(timer&&timerDue<=due)return;
+      if(timer)clearTimeout(timer);
+      timerDue=due;timer=setTimeout(scan,delay);
+    }
+    function queue(){schedule(120);}
+    function queueScroll(){schedule(240);}
+    function visibilityChanged(){
+      if(document.hidden){clearTimeout(timer);timer=0;timerDue=0;}
+      else queue();
+    }
     observer=new MutationObserver(records=>{
       if(records.some(r=>!(r.type==="attributes"&&hidden.has(r.target)&&r.attributeName==="style"&&r.target.style.getPropertyValue("display")==="none")))queue();
     });
     const observerOptions={subtree:true,childList:true,attributes:true,attributeFilter:["class","style","hidden","open","aria-hidden","src","title","aria-label"],characterData:true};
     observer.observe(document.documentElement,observerOptions);
     const interval=setInterval(()=>{if(!document.hidden)queue();},1500);
-    document.addEventListener("visibilitychange",queue);
-    document.addEventListener("scroll",queue,{capture:true,passive:true});
+    document.addEventListener("visibilitychange",visibilityChanged);
+    document.addEventListener("scroll",queueScroll,{capture:true,passive:true});
     window.addEventListener("resize",queue);
     window[KEY]={enabled,siteSpecific,mode,scan:queue,stop:function(){
       dead=true;observer.disconnect();clearTimeout(timer);clearInterval(interval);
-      document.removeEventListener("visibilitychange",queue);document.removeEventListener("scroll",queue,true);window.removeEventListener("resize",queue);
+      document.removeEventListener("visibilitychange",visibilityChanged);document.removeEventListener("scroll",queueScroll,true);window.removeEventListener("resize",queue);
       for(const [el,previous] of hidden){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");}
       hidden.clear();
     }};

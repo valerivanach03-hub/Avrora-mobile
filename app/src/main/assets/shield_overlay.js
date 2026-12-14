@@ -136,7 +136,7 @@
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
     if(!enabled||!document.documentElement)return;
     const hidden=new Map(),observedRoots=new Set(),searchHidden=new Set();
-    let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer;
+    let dead=false, timer=0, timerDue=0, interval=0, observing=false, observer, pendingFull=false;
     function rememberHide(el){
       if(hidden.has(el)){
         if(el.style.getPropertyValue("display")!=="none"||el.style.getPropertyPriority("display")!=="important")el.style.setProperty("display","none","important");
@@ -220,8 +220,8 @@
       }
     }
     function scan(){
-      timer=0;timerDue=0;if(dead||!document.body||document.hidden)return;
-      pruneObservedRoots();
+      timer=0;timerDue=0;const full=pendingFull;pendingFull=false;if(dead||!document.body||document.hidden)return;
+      if(full)pruneObservedRoots();
       const searching=siteMode(location.hostname,location.pathname)==="search";
       if(!searching){for(const el of searchHidden){const previous=hidden.get(el);if(previous){el.removeAttribute(MARK);if(previous[0])el.style.setProperty("display",previous[0],previous[1]);else el.style.removeProperty("display");hidden.delete(el);}}searchHidden.clear();}
       for(const [el] of hidden){if(!el.isConnected){hidden.delete(el);searchHidden.delete(el);}else rememberHide(el);}
@@ -244,6 +244,9 @@
           add(el,true);
         }
       }
+      // Scroll-only work examines visible overlays; mutations and periodic scans
+      // still run the complete DOM and shadow-root discovery pass.
+      if(full){
       const selector=AD_SELECTOR+","+AD_FRAME+","+CANDIDATES+(siteSpecific?",.trg-banners":"")+(mode?",iframe,[aria-label],[title]":"");
       // Open shadow roots are scanned as separate DOM trees, with bounded work.
       const roots=[document],seen=new Set(roots);
@@ -272,13 +275,15 @@
           }
         }
       }
+      }
       const hits=[];
       for(const [el,topHit] of candidates){if(isAd(el,topHit))hits.push(el);}
       // Prefer the ad container over its individual pieces, but not the main site.
       for(const el of hits){if(!hits.some(other=>other!==el&&other.contains(el)))rememberHide(el);}
     }
-    function schedule(delay){
+    function schedule(delay,full){
       if(dead||document.hidden)return;
+      pendingFull=pendingFull||full;
       const due=Date.now()+delay;
       // A mutation can advance a pending scroll scan; continuous events
       // cannot postpone an already scheduled scan indefinitely.
@@ -286,10 +291,10 @@
       if(timer)clearTimeout(timer);
       timerDue=due;timer=setTimeout(scan,delay);
     }
-    function queue(){schedule(120);}
-    function queueScroll(){schedule(240);}
+    function queue(){schedule(120,true);}
+    function queueScroll(){schedule(240,false);}
     function suspend(){
-      clearTimeout(timer);timer=0;timerDue=0;
+      clearTimeout(timer);timer=0;timerDue=0;pendingFull=false;
       if(interval){clearInterval(interval);interval=0;}
       if(observing){observer.disconnect();observing=false;}
       observedRoots.clear();

@@ -41,6 +41,10 @@ public class ShieldSmokeTest {
         expect(ShieldRules.mailArticleHost("auto.mail.ru.example.org"),false,"target boundary");
         expect(ShieldRules.mailArticleHost("e.mail.ru"),false,"webmail excluded");
         expect(ShieldRules.blockedRequest("auto.mail.ru","/article/123"),false,"article allowed");
+        expect(ShieldRules.blockedRequest("an.yandex.net","/"),true,"YAN network");
+        expect(ShieldRules.blockedRequest("yabs.yandex.com","/"),true,"Yandex ad server");
+        expect(ShieldRules.blockedRequest("yandex.net","/ads/system/context.js"),true,"YAN alternate domain");
+        expect(ShieldRules.blockedRequest("yandex.net","/images/logo.png"),false,"regular image");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

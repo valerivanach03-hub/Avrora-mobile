@@ -25,4 +25,16 @@ assert.equal(filter.bottomBanner({left:0,top:520,right:400,bottom:800},400,800),
 assert.equal(filter.bottomBanner({left:0,top:0,right:400,bottom:100},400,800),false);
 assert.equal(filter.bottomBanner({left:0,top:760,right:400,bottom:800},400,800),false);
 assert.equal(filter.bottomBanner({left:0,top:300,right:400,bottom:500},400,800),false);
+assert.equal(filter.siteMode("yandex.ru","/search/touch/"),"search");
+assert.equal(filter.siteMode("yandex.ru","/maps/"),"");
+assert.equal(filter.siteMode("yandex.ru.example.org","/search/"),"");
+assert.equal(filter.siteMode("zaycev.net","/"),"music");
+assert.equal(filter.explicitLabel("Я Реклама"),true);
+assert.equal(filter.alicePromo("Алиса, запиши в салон красоты\nНовый режим — «Действуй!»\nПодробнее"),true);
+assert.equal(filter.alicePromo("Алиса, найди музыку\nПодробнее"),false);
+assert.equal(filter.adGrid("Я Реклама\nfiesta-family.ru\nmendeleev-protez.ru\nНовогоднее шоу",false),true);
+assert.equal(filter.adGrid("Реклама\nНовости музыкального портала",false),false);
+assert.equal(filter.adGrid("Ссылки на fiesta-family.ru и example.com",false),false);
+assert.equal(filter.promoCard({left:10,top:520,right:390,bottom:775},400,800),true);
+assert.equal(filter.promoCard({left:0,top:0,right:400,bottom:800},400,800),false);
 console.log("Shield overlay classifier smoke tests passed");

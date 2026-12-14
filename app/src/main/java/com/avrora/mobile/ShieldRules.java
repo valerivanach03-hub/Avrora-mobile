@@ -14,7 +14,7 @@ final class ShieldRules {
         "applovin.com","unityads.unity3d.com","adition.com","adscale.de","adtech.de","adtechus.com",
         "adsafeprotected.com","doubleverify.com","iasds01.com","teads.tv","spotxchange.com",
         "indexexchange.com","sharethrough.com","33across.com","advertising.yahoo.com",
-        "bat.bing.com","stats.g.doubleclick.net","yandexadexchange.net","yabs.yandex.ru","yabs.yandex.net","awaps.yandex.net","adfstat.yandex.ru","ads.yandex.com","ads.yandex.ru","adfox.yandex.ru","an.yandex.com","mc.yandex.com","admetrica.ru","adriver.ru","adfox.net","adfox.com","ad.mail.ru","ads.vk.com","ad.adriver.ru","adserver.adriver.ru"
+        "bat.bing.com","stats.g.doubleclick.net","yandexadexchange.net","yabs.yandex.ru","yabs.yandex.net","awaps.yandex.net","adfstat.yandex.ru","ads.yandex.com","ads.yandex.ru","adfox.yandex.ru","an.yandex.com","mc.yandex.com","admetrica.ru","adriver.ru","adfox.net","adfox.com","ad.mail.ru","ads.vk.com","ad.adriver.ru","adserver.adriver.ru","an.yandex.net","yabs.yandex.com","ads.yandex.net"
 
     )));
     static String host(String input){
@@ -35,7 +35,7 @@ final class ShieldRules {
     static boolean blockedRequest(String hostname,String path){
         if(blocked(hostname))return true;
         String h=host(hostname),p=path==null?"":path.toLowerCase(Locale.ROOT);
-        if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru"))
+        if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))
             return p.startsWith("/ads/")||p.startsWith("/an/count")||p.startsWith("/an/rtb")||p.startsWith("/adfox/");
         if(matches(h,"yastatic.net"))
             return p.startsWith("/pcode/")||p.startsWith("/partner-code-bundles/")||p.startsWith("/s3/adv/")||p.startsWith("/s3/yandex-ad-network/")||p.startsWith("/s3/rtb/")||p.startsWith("/safeframe/")||p.startsWith("/s3/ads/");

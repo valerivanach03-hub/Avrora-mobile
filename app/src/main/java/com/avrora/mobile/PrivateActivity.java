@@ -15,6 +15,12 @@ import java.io.*;
 public final class PrivateActivity extends Activity {
     private static final String PREFIX="avrora-private-";
     private static String liveProfile;
+    private static boolean ownedProfile(String name){
+        if(name==null||!name.startsWith(PREFIX))return false;
+        String suffix=name.substring(PREFIX.length());
+        try{return UUID.fromString(suffix).toString().equals(suffix);}
+        catch(IllegalArgumentException e){return false;}
+    }
     private String profile;
     private WebView web;
     private EditText address;
@@ -30,7 +36,7 @@ public final class PrivateActivity extends Activity {
         try{
             ProfileStore store=ProfileStore.getInstance();
             for(String name:new ArrayList<>(store.getAllProfileNames())){
-                if(name.startsWith(PREFIX)&&!name.equals(liveProfile)){
+                if(ownedProfile(name)&&!name.equals(liveProfile)){
                     try{store.deleteProfile(name);}catch(RuntimeException ignored){}
                 }
             }
@@ -80,7 +86,10 @@ public final class PrivateActivity extends Activity {
                     return null;
                 }
                 @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(!closing&&BrowserSecurity.validHttps(u))address.setText(u);}
-                @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){finish();return true;}
+                @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+                    if(web==v){web=null;if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);v.destroy();}
+                    finish();return true;
+                }
             });
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public void onPermissionRequest(PermissionRequest r){r.deny();}
@@ -93,12 +102,12 @@ public final class PrivateActivity extends Activity {
             LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(6),0,dp(6),dp(6));
             bar.addView(button("‹",()->{if(web!=null&&web.canGoBack())web.goBack();else finish();}),new LinearLayout.LayoutParams(dp(42),dp(46)));
             address=new EditText(this);address.setSingleLine(true);address.setTextColor(fg);address.setHintTextColor(0xffa0b5bf);address.setHint("Поиск или HTTPS-адрес");
-            address.setSaveEnabled(false);address.setSaveFromParentEnabled(false);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            address.setSaveEnabled(false);address.setSaveFromParentEnabled(false);if(android.os.Build.VERSION.SDK_INT>=26)address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             address.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             address.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_GO||(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_UP)){go();return true;}return false;});
             bar.addView(address,new LinearLayout.LayoutParams(0,dp(46),1));bar.addView(button("→",this::go),new LinearLayout.LayoutParams(dp(42),dp(46)));bar.addView(button("×",this::finish),new LinearLayout.LayoutParams(dp(42),dp(46)));
-            root.addView(bar);web.setSaveEnabled(false);web.setSaveFromParentEnabled(false);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
-            web.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#0e131b;color:#e4edef;font:16px sans-serif;padding:24px'><h2 style='color:#55d6d5'>Приватное окно</h2><p>Отдельные cookies и данные сайтов. История не добавляется в обычный браузер.</p><p>Сайты и сеть по-прежнему могут видеть вашу активность. Профиль удаляется при закрытии, а оставшиеся данные проверяются при следующем запуске.</p></body></html>","text/html","UTF-8",null);
+            root.addView(bar);web.setSaveEnabled(false);web.setSaveFromParentEnabled(false);if(android.os.Build.VERSION.SDK_INT>=26)web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+            web.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#0e131b;color:#e4edef;font:16px sans-serif;padding:24px'><h2 style='color:#55d6d5'>Приватное окно</h2><p>Отдельные cookies и данные сайтов. История не добавляется в обычный браузер.</p><p>Сайты и сеть по-прежнему могут видеть вашу активность. При закрытии запрашивается удаление профиля. Оставшиеся профили удаляются при следующем запуске, когда это позволяет WebView.</p></body></html>","text/html","UTF-8",null);
         }catch(Exception|LinkageError e){Toast.makeText(this,"Не удалось создать приватный профиль",Toast.LENGTH_LONG).show();finish();}
     }
     private void go(){

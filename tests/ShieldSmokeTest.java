@@ -53,6 +53,19 @@ public class ShieldSmokeTest {
             expect(ShieldRules.blockedRequest("analytics.tiktok.com","/i18n/pixel/events.js"),true,"cached tracking path");
             expect(ShieldRules.blockedRequest("analytics.tiktok.com","/other"),false,"cache retains host policy, not path result");
         }
+        String source="https://example.org/article";
+        expect(ShieldRules.blockedRedirect(source,"https://popads.net/redirect",false),true,"automatic ad redirect");
+        expect(ShieldRules.blockedRedirect(source,"https://sub.doubleclick.net/path",false),true,"ad redirect subdomain");
+        expect(ShieldRules.blockedRedirect(source,"https://popads.net/redirect",true),false,"explicit user gesture");
+        expect(ShieldRules.blockedRedirect(source,"https://popads.net.example.org/",false),false,"redirect host boundary");
+        expect(ShieldRules.blockedRedirect(source,"https://accounts.google.com/login",false),false,"authentication redirect");
+        expect(ShieldRules.blockedRedirect(source,"https://example.org/next",false),false,"same origin navigation");
+        expect(ShieldRules.blockedRedirect(source,"https://payment.example.net/checkout",false),false,"payment redirect");
+        expect(ShieldRules.blockedRedirect("https://yandex.ru/showcaptcha","https://doubleclick.net/",false),false,"verification compatibility");
+        expect(ShieldRules.blockedRedirect("","https://popads.net/",false),false,"no confirmed source");
+        expect(ShieldRules.blockedRedirect("https://sub.popads.net/","https://popads.net/next",false),false,"same ad domain deliberate browsing");
+        expect(ShieldRules.blockedRedirect(source,"https://analytics.tiktok.com/i18n/pixel",false),false,"resource rule not applied to main navigation");
+        expect(ShieldRules.blockedRedirect(source,"http://popads.net/",false),false,"HTTPS protection independent");
         expect(ShieldRules.blockedRequest("yandex.ru","/search/"),false,"search allowed");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/home/fonts/font.woff2"),false,"ordinary CDN allowed");
         expect(ShieldRules.blockedRequest("yandex.ru.example.org","/ads/system/context.js"),false,"domain boundary");

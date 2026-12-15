@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next]
+    branches: [main, performance-next, shield-next, privacy-next]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - name: Require permanent signing key
@@ -143,5 +143,5 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already published; preserving existing signed asset."
           else
-            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile $(basename "$APK" .apk | sed "s/^Avrora-Mobile-//") — Shield 3.0. Performance 4.0 retained. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile $(basename "$APK" .apk | sed "s/^Avrora-Mobile-//") — Privacy 1.0. Shield 3.0 and Performance 4.0 retained. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
           fi

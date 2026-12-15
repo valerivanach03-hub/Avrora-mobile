@@ -28,6 +28,17 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blockedRequest("yastatic.net","/pcode/adfox/loader.js"),true,"adfox loader");
         expect(ShieldRules.blockedRequest("yastatic.net","/partner-code-bundles/test.js"),true,"partner bundles");
         expect(ShieldRules.blockedRequest("sub.yandexadexchange.net","/"),true,"ad exchange");
+        expect(ShieldRules.blockedRequest("yandex.ru","/ads"),true,"exact ad endpoint");
+        expect(ShieldRules.blockedRequest("yandex.ru","/adfox"),true,"exact adfox endpoint");
+        expect(ShieldRules.blockedRequest("yandex.ru","/an/count/123"),true,"count descendant");
+        expect(ShieldRules.blockedRequest("yandex.ru","/an/rtb"),true,"exact rtb endpoint");
+        expect(ShieldRules.blockedRequest("yandex.ru","/an/counter-info"),false,"similar non-ad path");
+        expect(ShieldRules.blockedRequest("yandex.ru","/an/rtb-help"),false,"similar rtb path");
+        expect(ShieldRules.blockedRequest("yandex.ru","/ads-settings"),false,"similar ads path");
+        expect(ShieldRules.blockedRequest("yastatic.net","/pcode"),true,"exact CDN endpoint");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/adv"),true,"exact CDN ad directory");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/advancement/file.js"),false,"CDN segment boundary");
+        expect(ShieldRules.blockedRequest("yastatic.net","/s3/ads-guide/file.js"),false,"CDN similar content path");
         expect(ShieldRules.blockedRequest("yandex.ru","/search/"),false,"search allowed");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/home/fonts/font.woff2"),false,"ordinary CDN allowed");
         expect(ShieldRules.blockedRequest("yandex.ru.example.org","/ads/system/context.js"),false,"domain boundary");

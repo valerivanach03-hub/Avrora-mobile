@@ -42,3 +42,6 @@ android {
  }
  android.sourceSets.main.assets.srcDir(generatedWallpapers)
  tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }
+
+// Document-start privacy script; runtime feature check is mandatory.
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

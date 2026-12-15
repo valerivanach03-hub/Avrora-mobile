@@ -51,7 +51,7 @@ final class ShieldRules {
         }catch(Exception e){return false;}
     }
     static boolean filterPage(String url){return !verificationPage(url);}
-    enum ResourcePolicy { ALLOW, BLOCK, YANDEX_PATH, YASTATIC_PATH }
+    enum ResourcePolicy { ALLOW, BLOCK, YANDEX_PATH, YASTATIC_PATH, TIKTOK_PIXEL, LINKEDIN_PIXEL, LINKEDIN_SCRIPT }
     // Pages typically alternate between several resource/CDN hosts.
     // Keep a small, bounded direct-mapped cache per request worker. No locks,
     // paths, URLs, page exceptions or response bodies are retained here.
@@ -75,6 +75,10 @@ final class ShieldRules {
         if(blockedHost(h))policy=ResourcePolicy.BLOCK;
         else if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))policy=ResourcePolicy.YANDEX_PATH;
         else if(matches(h,"yastatic.net"))policy=ResourcePolicy.YASTATIC_PATH;
+        // Scope tracking rules to documented collection hosts and paths.
+        else if(h.equals("analytics.tiktok.com"))policy=ResourcePolicy.TIKTOK_PIXEL;
+        else if(h.equals("px.ads.linkedin.com"))policy=ResourcePolicy.LINKEDIN_PIXEL;
+        else if(h.equals("snap.licdn.com"))policy=ResourcePolicy.LINKEDIN_SCRIPT;
         else policy=ResourcePolicy.ALLOW;
         if(cache!=null){cache.keys[index]=hostname;cache.values[index]=policy;}
         return policy;
@@ -90,7 +94,11 @@ final class ShieldRules {
         String p=path==null?"":path.toLowerCase(Locale.ROOT);
         if(policy==ResourcePolicy.YANDEX_PATH)
             return endpoint(p,"/ads")||endpoint(p,"/an/count")||endpoint(p,"/an/rtb")||endpoint(p,"/adfox");
-        return endpoint(p,"/pcode")||endpoint(p,"/partner-code-bundles")||endpoint(p,"/s3/adv")||endpoint(p,"/s3/yandex-ad-network")||endpoint(p,"/s3/rtb")||endpoint(p,"/safeframe")||endpoint(p,"/s3/ads");
+        if(policy==ResourcePolicy.TIKTOK_PIXEL)return endpoint(p,"/i18n/pixel");
+        if(policy==ResourcePolicy.LINKEDIN_PIXEL)return endpoint(p,"/collect");
+        if(policy==ResourcePolicy.LINKEDIN_SCRIPT)return p.equals("/li.lms-analytics/insight.min.js");
+        if(policy==ResourcePolicy.YASTATIC_PATH)return endpoint(p,"/pcode")||endpoint(p,"/partner-code-bundles")||endpoint(p,"/s3/adv")||endpoint(p,"/s3/yandex-ad-network")||endpoint(p,"/s3/rtb")||endpoint(p,"/safeframe")||endpoint(p,"/s3/ads");
+        return false;
     }
     static boolean blockedRequest(String hostname,String path){
         return blockedResource(resourcePolicy(hostname),path);

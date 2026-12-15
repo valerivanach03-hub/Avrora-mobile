@@ -51,6 +51,23 @@ final class ShieldRules {
         }catch(Exception e){return false;}
     }
     static boolean filterPage(String url){return !verificationPage(url);}
+    // Restrict automatic top-level navigation only to dedicated ad-network
+    // destinations. Never reuse all resource rules for main-frame navigation.
+    private static final String[] REDIRECT_AD_HOSTS={
+        "popads.net","popcash.net","propellerads.com","adsterra.com","exoclick.com",
+        "doubleclick.net","googleadservices.com","yabs.yandex.ru","yabs.yandex.net","yabs.yandex.com"
+    };
+    static boolean blockedRedirect(String source,String destination,boolean gesture){
+        if(gesture||!BrowserSecurity.validHttps(source)||!BrowserSecurity.validHttps(destination)||verificationPage(source))return false;
+        try{
+            String from=host(new java.net.URI(source).getHost());
+            String to=host(new java.net.URI(destination).getHost());
+            if(from.isEmpty()||to.isEmpty()||from.equals(to))return false;
+            for(String domain:REDIRECT_AD_HOSTS)
+                if(matches(to,domain)&&!matches(from,domain))return true;
+        }catch(Exception ignored){}
+        return false;
+    }
     enum ResourcePolicy { ALLOW, BLOCK, YANDEX_PATH, YASTATIC_PATH, TIKTOK_PIXEL, LINKEDIN_PIXEL, LINKEDIN_SCRIPT }
     // Pages typically alternate between several resource/CDN hosts.
     // Keep a small, bounded direct-mapped cache per request worker. No locks,

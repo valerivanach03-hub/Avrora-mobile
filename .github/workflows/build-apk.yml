@@ -117,14 +117,55 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Identify clean emulator cache
+        id: avd-config
+        shell: bash
+        run: |
+          echo "key=avrora-clean-avd-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageVersion:-unknown}-35-google-apis-x86_64" >> "$GITHUB_OUTPUT"
+      - name: Restore clean Android 15 snapshot
+        id: avd-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
+      - name: Prepare pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load
+          disable-animations: true
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            echo "Clean Android 15 snapshot prepared."
+      # Save before installing either APK; never cache test data or ADB keys.
+      - name: Save pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
       - name: Install and launch signed APK on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           disable-animations: true
-          script: bash tests/android-release-smoke.sh
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            bash tests/android-release-smoke.sh
       - name: Upload Android smoke-test diagnostics
         if: always()
         uses: actions/upload-artifact@v4

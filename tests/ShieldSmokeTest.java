@@ -2,6 +2,14 @@ package com.avrora.mobile;
 public class ShieldSmokeTest {
     static void expect(boolean actual,boolean expected,String name){if(actual!=expected)throw new AssertionError(name);}
     public static void main(String[] args){
+        if(args.length==1&&"download-filter".equals(args[0])){
+            try{
+                String raw=ShieldFilterList.download();
+                java.util.Set<String> hosts=ShieldFilterList.parse(raw);
+                System.out.println("Published Shield filter verified over HTTPS: "+hosts.size()+" hosts");
+                return;
+            }catch(java.io.IOException e){throw new AssertionError("Published filter download failed",e);}
+        }
         expect(ShieldRules.blocked("doubleclick.net"),true,"ad domain");
         expect(ShieldRules.blocked("sub.doubleclick.net"),true,"ad subdomain");
         expect(ShieldRules.blocked("WWW.DOUBLECLICK.NET."),true,"case and trailing dot");

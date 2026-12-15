@@ -1,0 +1,63 @@
+name: Gradle build speed checks
+
+on:
+  push:
+    branches: [build-speed-next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avrora-build-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Measure clean build and cache reuse
+        shell: bash
+        env:
+          AVRORA_VERSION_CODE: '1000'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/avrora-build-speed"
+          gradle --no-daemon clean
+          start=$SECONDS
+          gradle --no-daemon --build-cache --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-build-speed/first.log"
+          first=$((SECONDS - start))
+          gradle --no-daemon clean
+          start=$SECONDS
+          gradle --no-daemon --build-cache --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-build-speed/repeat.log"
+          repeat=$((SECONDS - start))
+          cached=$(grep -c 'FROM-CACHE$' "$RUNNER_TEMP/avrora-build-speed/repeat.log" || true)
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          {
+            echo '### Gradle compilation benchmark'
+            echo
+            echo "- First clean build: ${first} s"
+            echo "- Repeat clean build (same version): ${repeat} s"
+            echo "- Tasks restored from cache: ${cached}"
+            echo '- Timings exclude SDK setup, signing and emulator tests.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload compilation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-build-speed-logs
+          path: ${{ runner.temp }}/avrora-build-speed/
+          if-no-files-found: warn
+          retention-days: 14

@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next, build-speed-next]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -47,7 +47,7 @@ jobs:
           bash -n tests/android-release-smoke.sh
 
   build:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - name: Require permanent signing key

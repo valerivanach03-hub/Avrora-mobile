@@ -30,7 +30,7 @@ public final class PrivateActivity extends Activity {
     private CookieManager privateCookies;
     private WebStorage privateStorage;
     private boolean cleanLinks;
-    private EditText address;
+    private AddressField address;
     private boolean closing;
     private int bg,panel,fg;
     static boolean supported(){
@@ -99,7 +99,7 @@ public final class PrivateActivity extends Activity {
                         return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     return null;
                 }
-                @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(!closing&&BrowserSecurity.validHttps(u))address.setText(u);}
+                @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(!closing&&address!=null&&BrowserSecurity.validHttps(u))address.setPageAddress(u,false);}
                 @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                     if(web==v){web=null;if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);v.destroy();}
                     finish();return true;
@@ -115,7 +115,7 @@ public final class PrivateActivity extends Activity {
             TextView title=new TextView(this);title.setText("AVRORA · Приватное окно");title.setTextColor(0xff55d6d5);title.setTextSize(17);title.setPadding(dp(12),dp(10),dp(12),dp(6));root.addView(title);
             LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(6),0,dp(6),dp(6));
             bar.addView(button("‹",()->{if(web!=null&&web.canGoBack())web.goBack();else finish();}),new LinearLayout.LayoutParams(dp(42),dp(46)));
-            address=new EditText(this);address.setSingleLine(true);address.setTextColor(fg);address.setHintTextColor(0xffa0b5bf);address.setHint("Поиск или HTTPS-адрес");
+            address=new AddressField(this);address.setSingleLine(true);address.setTextColor(fg);address.setHintTextColor(0xffa0b5bf);address.setHint("Поиск или HTTPS-адрес");
             address.setSaveEnabled(false);address.setSaveFromParentEnabled(false);if(android.os.Build.VERSION.SDK_INT>=26)address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             address.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             address.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_GO||(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_UP)){go();return true;}return false;});
@@ -130,9 +130,9 @@ public final class PrivateActivity extends Activity {
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
         if(cleanLinks)u=LinkPrivacy.clean(u);
-        web.loadUrl(u);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
+        address.setPageAddress(u,true);web.loadUrl(u);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
     }
-    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else finish();}
+    @Override public void onBackPressed(){if(address!=null&&address.cancelEditing())return;if(web!=null&&web.canGoBack())web.goBack();else finish();}
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onStop(){super.onStop();finish();}

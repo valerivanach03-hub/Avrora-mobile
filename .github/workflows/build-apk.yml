@@ -45,6 +45,8 @@ jobs:
         run: java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest download-filter
       - name: Test fullscreen ad classifier
         run: node tests/shield-overlay.test.js
+      - name: Test fingerprint privacy script
+        run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
       - name: Test frame report parser
@@ -65,7 +67,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None, "Damaged APK"
               names = set(z.namelist())
-              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js"}
+              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js"}
               required.update(f"assets/wallpaper_{i}.jpg" for i in range(1, 6))
               assert required <= names, f"Missing APK entries: {required - names}"
               dex = sum(i.compress_size for i in z.infolist() if re.fullmatch(r"classes[0-9]*\.dex", i.filename))

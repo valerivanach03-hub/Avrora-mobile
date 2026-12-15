@@ -1126,11 +1126,11 @@ public class MainActivity extends Activity {
      LinearLayout l=sheet(d,"Настройки",this::menu);
      l.setPadding(dp(16),dp(10),dp(16),dp(16));
      LinearLayout protection=settingsGroup(l,"Защита и производительность");
-     settingsToggle(protection,"shield","Shield 2.7","Блокировка рекламы и всплывающих окон",shield,on->{
+     settingsToggle(protection,"shield","Shield 3.0","Блокировка рекламы и всплывающих окон",shield,on->{
          shield=on;prefs.edit().putBoolean("shield",on).apply();
          if(current!=null&&active!=null)applyShieldCosmetics(current,active);
      });
-     settingsLink(protection,"settings","Настройки Shield 2.7","Фильтры и исключения",()->{d.dismiss();shieldSettings();});
+     settingsLink(protection,"settings","Настройки Shield 3.0","Фильтры и исключения",()->{d.dismiss();shieldSettings();});
      settingsToggle(protection,"leaf","Eco","Адаптивная экономия ресурсов",eco,on->{
          eco=on;applyEco();prefs.edit().putBoolean("eco",on).apply();
      });
@@ -1229,26 +1229,37 @@ public class MainActivity extends Activity {
          });
      },"avrora-shield-update").start();
  }
+ private String shieldStatus(String host){
+     if(!shield)return "Рекламный фильтр выключен";
+     if(!host.isEmpty()&&shieldExceptions.contains(host))return "Защита сайта отключена";
+     if(!host.isEmpty()&&siteDisabled.containsKey(host))return "Индивидуальные правила";
+     return "Рекламный фильтр активен";
+ }
  void shieldSettings(){
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 2.7",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 3.0",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));
      l.removeViewAt(0);
      LinearLayout header=row();header.setBackgroundColor(Color.TRANSPARENT);header.setGravity(Gravity.CENTER_VERTICAL);
      Button back=button("‹",()->{d.dismiss();settings();});back.setContentDescription("Назад");header.addView(back,new LinearLayout.LayoutParams(dp(44),dp(48)));
      View titleIcon=new View(this);titleIcon.setForeground(new Glyph("shield"));header.addView(titleIcon,new LinearLayout.LayoutParams(dp(30),dp(30)));
-     TextView title=label("Shield 2.7",23,fg);title.setPadding(dp(8),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));l.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
+     TextView title=label("Shield 3.0",23,fg);title.setPadding(dp(8),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));l.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
      String host=shieldHost(current==null?"":current.url);
      LinearLayout hero=row();hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(dp(14),dp(14),dp(14),dp(14));
      android.graphics.drawable.GradientDrawable heroBg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{shield?0xff123237:0xff20282b,bg});heroBg.setCornerRadius(dp(20));heroBg.setStroke(dp(1),shield?0x9955d6d5:line);hero.setBackground(heroBg);
      View shieldIcon=new View(this);shieldIcon.setBackground(rounded(shield?0x2455d6d5:line,18));shieldIcon.setForeground(new Glyph("shield"));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(54),dp(54));iconLp.rightMargin=dp(12);hero.addView(shieldIcon,iconLp);
      LinearLayout heroText=new LinearLayout(this);heroText.setOrientation(1);
-     TextView status=label(!shield?"Рекламный фильтр выключен":!host.isEmpty()&&shieldExceptions.contains(host)?"Для сайта есть исключение":"Рекламный фильтр активен",17,shield?teal:muted);heroText.addView(status);
+     TextView status=label(shieldStatus(host),17,shield?teal:muted);heroText.addView(status);
      TextView description=label("HTTPS и защита разрешений действуют независимо",12,muted);description.setPadding(0,dp(5),0,0);heroText.addView(description);hero.addView(heroText,new LinearLayout.LayoutParams(0,-2,1));
      LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(5);hp.bottomMargin=dp(12);l.addView(hero,hp);
-     TextView session=label("Статистика за текущий запуск",13,muted);session.setPadding(dp(3),0,0,dp(8));l.addView(session);
+     TextView session=label("За текущий запуск",13,muted);session.setPadding(dp(3),0,0,dp(8));l.addView(session);
+     NetworkDiagnostics.Snapshot snapshot=networkDiagnostics.snapshot();
      LinearLayout stats=new LinearLayout(this);stats.setOrientation(0);stats.setBaselineAligned(false);
-     shieldStat(stats,"Запросы рекламы",networkDiagnostics.blockedCount(),false);shieldStat(stats,"Всплывающие окна",popupBlocked.get(),false);shieldStat(stats,"Ресурсы / TLS",unsafeBlocked.get(),true);
-     l.addView(stats,new LinearLayout.LayoutParams(-1,dp(88)));
-     TextView redirects=label("Заблокировано рекламных переходов: "+redirectBlocked.get(),13,muted);redirects.setPadding(dp(3),dp(8),0,dp(4));l.addView(redirects);
+     shieldStat(stats,"Реклама и трекеры",snapshot.blocked,false);shieldStat(stats,"Всплывающие окна",popupBlocked.get(),true);
+     l.addView(stats,new LinearLayout.LayoutParams(-1,dp(86)));
+     LinearLayout statsBottom=new LinearLayout(this);statsBottom.setOrientation(0);statsBottom.setBaselineAligned(false);
+     shieldStat(statsBottom,"Рекламные переходы",redirectBlocked.get(),false);shieldStat(statsBottom,"Ресурсы / TLS",unsafeBlocked.get(),true);
+     LinearLayout.LayoutParams statsLp=new LinearLayout.LayoutParams(-1,dp(86));statsLp.topMargin=dp(7);l.addView(statsBottom,statsLp);
+     TextView ratio=label("Проверено сетевых запросов: "+snapshot.checked()+(snapshot.checked()==0?"":" · Блокировка: "+String.format(Locale.ROOT,"%.1f%%",snapshot.blockedPercent())),12,muted);ratio.setPadding(dp(3),dp(8),0,dp(6));l.addView(ratio);
+     settingsLink(l,"refresh","Обновить статистику","Локальные данные всех вкладок",()->{d.dismiss();shieldSettings();});
      LinearLayout filters=settingsGroup(l,"Фильтры и блокировка");
      settingsToggle(filters,"tab-count","Всплывающие окна","Блокировать автоматическое открытие и рекламные переходы",shieldPopups,on->{shieldPopups=on;prefs.edit().putBoolean("shield_popups",on).apply();});
      settingsToggle(filters,"wallpaper","Рекламные блоки","Скрывать элементы рекламы на сайтах",shieldCosmetic,on->{shieldCosmetic=on;prefs.edit().putBoolean("shield_cosmetic",on).apply();if(current!=null&&active!=null)applyShieldCosmetics(current,active);});
@@ -1258,21 +1269,21 @@ public class MainActivity extends Activity {
          Switch site=new Switch(this);site.setShowText(false);site.setContentDescription("Защита на "+host);site.setChecked(!shieldExceptions.contains(host));site.setEnabled(shield);
          site.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{teal,muted}));
          site.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0x6655d6d5,line}));
-         site.setOnCheckedChangeListener((w,on)->{HashSet<String> next=new HashSet<>(shieldExceptions);if(on)next.remove(host);else next.add(host);shieldExceptions=Collections.unmodifiableSet(next);prefs.edit().putStringSet("shield_exceptions",new HashSet<>(next)).apply();status.setText(on?"Рекламный фильтр активен":"Для сайта есть исключение");if(current!=null&&active!=null){current.navigationTiming.reset();applyShieldCosmetics(current,active);active.reload();}});
+         site.setOnCheckedChangeListener((w,on)->{HashSet<String> next=new HashSet<>(shieldExceptions);if(on)next.remove(host);else next.add(host);shieldExceptions=Collections.unmodifiableSet(next);prefs.edit().putStringSet("shield_exceptions",new HashSet<>(next)).apply();status.setText(shieldStatus(host));if(current!=null&&active!=null){current.navigationTiming.reset();applyShieldCosmetics(current,active);active.reload();}});
          LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(8);item.addView(site,sp);item.setOnClickListener(v->{if(site.isEnabled())site.setChecked(!site.isChecked());});
          int mask=siteDisabled.containsKey(host)?siteDisabled.get(host):0;
-         settingsToggle(siteGroup,"shield","Сетевой фильтр сайта","Реклама и трекеры · при включённом Shield",(mask&SiteProtection.NETWORK)==0,on->changeSiteFeature(host,SiteProtection.NETWORK,on));
-         settingsToggle(siteGroup,"wallpaper","Рекламные элементы сайта","Скрытие баннеров · при включённом общем фильтре",(mask&SiteProtection.COSMETIC)==0,on->changeSiteFeature(host,SiteProtection.COSMETIC,on));
-         settingsToggle(siteGroup,"tab-count","Окна и переходы сайта","При включённой общей защите",(mask&SiteProtection.POPUPS)==0,on->changeSiteFeature(host,SiteProtection.POPUPS,on));
+         settingsToggle(siteGroup,"shield","Сетевой фильтр сайта","Реклама и трекеры · при включённом Shield",(mask&SiteProtection.NETWORK)==0,on->{changeSiteFeature(host,SiteProtection.NETWORK,on);status.setText(shieldStatus(host));});
+         settingsToggle(siteGroup,"wallpaper","Рекламные элементы сайта","Скрытие баннеров · при включённом общем фильтре",(mask&SiteProtection.COSMETIC)==0,on->{changeSiteFeature(host,SiteProtection.COSMETIC,on);status.setText(shieldStatus(host));});
+         settingsToggle(siteGroup,"tab-count","Окна и переходы сайта","При включённой общей защите",(mask&SiteProtection.POPUPS)==0,on->{changeSiteFeature(host,SiteProtection.POPUPS,on);status.setText(shieldStatus(host));});
          settingsLink(siteGroup,"refresh","Применить и перезагрузить","Обновить страницу с выбранными правилами",()->{d.dismiss();if(current!=null&&active!=null&&host.equals(shieldHost(current.url))){current.navigationTiming.reset();active.reload();}});
-         if(mask!=0)settingsLink(siteGroup,"refresh","Сбросить настройки сайта","Вернуть общие правила",()->{
+         settingsLink(siteGroup,"refresh","Сбросить настройки сайта","Вернуть общие правила",()->{
              Map<String,Integer> next=new HashMap<>(siteDisabled);next.remove(host);siteDisabled=Collections.unmodifiableMap(next);
              prefs.edit().putStringSet("shield_site_disabled",SiteProtection.encode(siteDisabled)).apply();
              if(current!=null&&active!=null&&host.equals(shieldHost(current.url)))applyShieldCosmetics(current,active);
              d.dismiss();shieldSettings();
          });
      }
-     LinearLayout protection=settingsGroup(l,"Защита браузера");
+     LinearLayout protection=settingsGroup(l,"Независимая защита браузера");
      shieldCheck(protection,"shield","HTTPS и сертификаты","Только защищённые соединения","✓",teal);
      shieldCheck(protection,"shield","Safe Browsing",Build.VERSION.SDK_INT>=26?"Запрошена системная защита":"Недоступно на этой версии Android","i",muted);
      shieldCheck(protection,"mic","Конфиденциальность","Камера, микрофон и геолокация запрещены","✓",teal);
@@ -1292,6 +1303,11 @@ public class MainActivity extends Activity {
      note.setPadding(dp(12),dp(2),dp(12),dp(14));note.setVisibility(View.GONE);details.addView(note);
      about.setOnClickListener(v->{boolean open=note.getVisibility()!=View.VISIBLE;note.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?"⌃":"⌄");});about.setFocusable(true);
      if(!shieldExceptions.isEmpty())settingsLink(details,"refresh","Сбросить исключения","Сайтов в списке: "+shieldExceptions.size(),()->{shieldExceptions=Collections.emptySet();prefs.edit().remove("shield_exceptions").apply();d.dismiss();if(active!=null&&current!=null&&secureUrl(current.url)){current.navigationTiming.reset();active.reload();}shieldSettings();});
+     if(!siteDisabled.isEmpty())settingsLink(details,"refresh","Сбросить индивидуальные правила","Сайтов с настройками: "+siteDisabled.size(),()->{
+         siteDisabled=Collections.emptyMap();prefs.edit().remove("shield_site_disabled").apply();
+         if(current!=null&&active!=null)applyShieldCosmetics(current,active);
+         d.dismiss();shieldSettings();
+     });
      Button done=button("Готово",d::dismiss);done.setTextSize(15);done.setGravity(Gravity.CENTER);
      android.graphics.drawable.GradientDrawable doneBg=rounded(0x1955d6d5,16);doneBg.setStroke(dp(1),teal);done.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2355d6d5),doneBg,null));
      LinearLayout.LayoutParams dpDone=new LinearLayout.LayoutParams(-1,dp(46));dpDone.topMargin=dp(14);l.addView(done,dpDone);

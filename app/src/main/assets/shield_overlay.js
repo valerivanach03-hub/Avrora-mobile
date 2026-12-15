@@ -24,6 +24,17 @@
     const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
     return w>=width*.60&&h>=height*.48;
   }
+  // A compact modal must have strong advertising evidence. Geometry alone
+  // is never enough to distinguish it from a login or consent dialog.
+  function compactAdPopup(text,rect,width,height,topHit,positioned,containsContent){
+    if(!topHit||!positioned||containsContent||!rect||width<=0||height<=0)return false;
+    const w=Math.min(rect.right,width)-Math.max(rect.left,0);
+    const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
+    if(w<width*.40||h<height*.12||h>height*.48)return false;
+    const t=String(text||"").trim();
+    if(!t||t.length>1200)return false;
+    return adText(t,false,false);
+  }
   function bottomBanner(rect,width,height){
     if(!rect||width<=0||height<=0)return false;
     const w=Math.min(rect.right,width)-Math.max(rect.left,0);
@@ -250,7 +261,7 @@
         const doc=el.contentDocument;
         if(!doc||!doc.body)return false;
         const text=(doc.body.innerText||"").trim();
-        if(text.length>4000||doc.querySelector('main,article,input[type="password"],input[autocomplete="one-time-code"]'))return false;
+        if(text.length>4000||doc.querySelector('main,article,video,audio,form,input,textarea,[contenteditable="true"]'))return false;
         return !!doc.querySelector(AD_SELECTOR+","+AD_FRAME)||adText(text,siteSpecific,false)||mode==="music"&&adGrid(text,false)||mode==="search"&&alicePromo(text);
       }catch(e){return false;}
     }
@@ -278,12 +289,17 @@
       const full=covers(rect,innerWidth,innerHeight),bottom=bottomBanner(rect,innerWidth,innerHeight);
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
       const rutube=mode==="rutube"&&rutubeGeometry(rect,innerWidth,innerHeight)&&rutubePromo(renderedText(el,m));
+      const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
+      const compact=topHit&&(s.position==="fixed"||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]'))&&positioned;
       // Reject impossible geometry before walking large descendant trees.
-      if(!full&&!bottom&&!promo&&!rutube)return false;
+      if(!full&&!bottom&&!promo&&!rutube&&!compact)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
       if(rutube&&!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe'))return true;
+      // Never hide a player or an interactive form simply because its
+      // enclosing container also contains an advertisement.
+      if(el.matches('video,audio,form,input,textarea,[contenteditable="true"]')||el.querySelector('video,audio,form,input,textarea,[contenteditable="true"]'))return false;
+      if(compact&&!el.querySelector('iframe,nav,header,footer,[role="navigation"]')&&compactAdPopup(renderedText(el,m),rect,innerWidth,innerHeight,topHit,positioned,false))return true;
       if(!full&&!bottom&&!promo)return false;
-      const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
       let text,standalone;
       // Read rendered text only when a text-based rule actually needs it.
       // Known ad selectors and iframe checks need no innerText traversal.
@@ -456,5 +472,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio,compactAdPopup};
 })()

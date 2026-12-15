@@ -39,7 +39,7 @@ public final class PrivateActivity extends Activity {
     }
     // At most one successful orphan enumeration per process. Failed deletion
     // of an already-loaded profile is retried in a fresh process, not in a loop.
-    private static boolean swept;
+    
     static void sweep(){
         if(swept||!supported())return;
         try{

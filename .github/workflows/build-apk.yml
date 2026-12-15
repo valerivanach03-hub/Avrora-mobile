@@ -39,7 +39,7 @@ jobs:
       - name: Test Shield and HTTPS rules
         run: |
           mkdir -p "$RUNNER_TEMP/avrora-shield-test"
-          javac -d "$RUNNER_TEMP/avrora-shield-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java tests/ShieldSmokeTest.java
+          javac -d "$RUNNER_TEMP/avrora-shield-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java app/src/main/java/com/avrora/mobile/ReleaseNotes.java tests/ShieldSmokeTest.java
           java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
       - name: Verify published supplemental filter over HTTPS
         run: java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest download-filter
@@ -67,7 +67,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None, "Damaged APK"
               names = set(z.namelist())
-              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js"}
+              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js", "assets/release_notes.txt"}
               required.update(f"assets/wallpaper_{i}.jpg" for i in range(1, 6))
               assert required <= names, f"Missing APK entries: {required - names}"
               dex = sum(i.compress_size for i in z.infolist() if re.fullmatch(r"classes[0-9]*\.dex", i.filename))
@@ -79,6 +79,9 @@ jobs:
           version = re.search(r"versionName\s+'([0-9.]+)'", pathlib.Path("app/build.gradle").read_text()).group(1)
           assert f"versionName='{version}'" in badging, "APK version name mismatch"
           assert apk.name == f"Avrora-Mobile-{version}.apk", "Update asset name mismatch"
+          notes = pathlib.Path("app/src/main/assets/release_notes.txt").read_text(encoding="utf-8").strip()
+          assert notes.startswith(f"Avrora Mobile {version} — "), "Release notes must match this version"
+          assert len(notes) <= 6000 and len(notes.splitlines()) >= 3, "Missing or oversized release notes"
           summary = f"### Release APK\n\n- APK: {apk.stat().st_size:,} bytes ({apk.stat().st_size / 1048576:.2f} MiB)\n- Compressed DEX: {dex:,} bytes\n- Compressed assets: {assets:,} bytes\n- Package and bundled resources verified.\n"
           print(summary)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
@@ -143,5 +146,5 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already published; preserving existing signed asset."
           else
-            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes "Avrora Mobile $(basename "$APK" .apk | sed "s/^Avrora-Mobile-//") — Privacy 1.0. Shield 3.0 and Performance 4.0 retained. Signed update. Internal version code: $((1000 + GITHUB_RUN_NUMBER)). Upgrade and tab restoration checks passed on Android 15."
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes-file app/src/main/assets/release_notes.txt
           fi

@@ -288,6 +288,20 @@ public class ShieldSmokeTest {
             "https://example.org/?utm_source=%ZZ"
         })expect(unchanged.equals(LinkPrivacy.clean(unchanged)),true,"preserve sensitive or ambiguous URL");
         expect(LinkPrivacy.clean(null)==null,true,"null link");
+        java.util.Set<String> fileBlocks=SitePermissionPolicy.changed(java.util.Collections.emptySet(),"https://Example.org:443/path?q=1",false);
+        expect(fileBlocks.contains("https://example.org"),true,"canonical HTTPS origin");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://example.org/next"),false,"blocked origin");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://example.org:443/next"),false,"default port equivalent");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://example.org:8443/next"),true,"distinct port");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://sub.example.org/"),true,"distinct subdomain");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://example.org.evil.org/"),true,"no suffix matching");
+        expect(SitePermissionPolicy.allowsFiles(false,fileBlocks,"https://other.example/"),false,"global disable takes priority");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"http://example.org/"),false,"insecure origin");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,"https://example.org@evil.org/"),false,"userinfo rejected");
+        expect(SitePermissionPolicy.allowsFiles(true,fileBlocks,null),false,"missing origin");
+        expect(SitePermissionPolicy.changed(fileBlocks,"https://example.org/",true).isEmpty(),true,"restore site default");
+        expect(SitePermissionPolicy.normalized(new java.util.HashSet<>(java.util.Arrays.asList("https://example.org","https://example.org/path","http://example.org","invalid"))).equals(fileBlocks),true,"reject malformed stored entries");
+        expect("https://xn--e1afmkfd.xn--p1ai".equals(SitePermissionPolicy.origin("https://пример.рф/")),true,"IDN normalization");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

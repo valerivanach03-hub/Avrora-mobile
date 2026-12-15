@@ -309,6 +309,19 @@ public class ShieldSmokeTest {
         expect("<script>x</script>".equals(ReleaseNotes.plain("<script>x</script>")),true,"notes remain plain text");
         StringBuilder oversizedNotes=new StringBuilder();for(int i=0;i<7000;i++)oversizedNotes.append('a');
         expect(ReleaseNotes.plain(oversizedNotes.toString()).length()==ReleaseNotes.LIMIT+2,true,"bound release notes");
+        expect("Ожидает Wi-Fi".equals(DownloadStatus.paused(3)),true,"download waiting for Wi-Fi");
+        expect("Нет подключения к сети".equals(DownloadStatus.paused(2)),true,"download waiting for network");
+        expect("Ожидает повторной попытки".equals(DownloadStatus.paused(1)),true,"download retry scheduled");
+        expect("Недостаточно места".equals(DownloadStatus.failed(1006)),true,"download disk full");
+        expect("Сервер отказал в доступе".equals(DownloadStatus.failed(403)),true,"download forbidden");
+        expect("Файл недоступен на сервере".equals(DownloadStatus.failed(404)),true,"download not found");
+        expect("Ошибка сервера · HTTP 503".equals(DownloadStatus.failed(503)),true,"download unavailable");
+        expect("Ошибка загрузки".equals(DownloadStatus.failed(0)),true,"unknown download error");
+        expect(DownloadStatus.percent(5,10)==50,true,"download percent");
+        expect(DownloadStatus.percent(-1,10)==0,true,"negative downloaded bytes");
+        expect(DownloadStatus.percent(9,-1)==0,true,"unknown length");
+        expect(DownloadStatus.percent(Long.MAX_VALUE,Long.MAX_VALUE)==100,true,"large download complete");
+        expect(DownloadStatus.percent(20,10)==100,true,"download percentage bounded");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

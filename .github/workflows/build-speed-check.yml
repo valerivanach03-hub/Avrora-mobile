@@ -3,6 +3,14 @@ name: Gradle build speed checks
 on:
   push:
     branches: [build-speed-next]
+    paths:
+      - 'app/**'
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - '**/gradle.properties'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '.github/workflows/build-speed-check.yml'
   workflow_dispatch:
 
 permissions:

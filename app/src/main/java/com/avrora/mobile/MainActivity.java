@@ -787,7 +787,10 @@ public class MainActivity extends Activity {
      ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
      saveSession();
  }
- void save(String k,String u){if(u==null||!u.startsWith("https://")||("history".equals(k)&&!recordHistory))return;ArrayList<String> a=items(k);if(!a.isEmpty()&&u.equals(a.get(0)))return;a.remove(u);a.add(0,u);String evicted=a.size()>200?a.remove(a.size()-1):null;android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",a));if(evicted!=null)removeUnusedTitle(edit,k,evicted,a);edit.apply();} ArrayList<String> items(String k){String raw=prefs.getString(k,"");if(raw.isEmpty()){if("history".equals(k))historyItems=null;else if("bookmarks".equals(k))bookmarkItems=null;return new ArrayList<>();}if(raw.length()>262144){if("history".equals(k))historyItems=null;else if("bookmarks".equals(k))bookmarkItems=null;return new ArrayList<>(Arrays.asList(raw.split("\n")));}if(!"history".equals(k)&&!"bookmarks".equals(k))return new ArrayList<>(Arrays.asList(raw.split("\n")));ListSnapshot snapshot="history".equals(k)?historyItems:bookmarkItems;if(snapshot==null||!raw.equals(snapshot.raw)){snapshot=new ListSnapshot(raw);if("history".equals(k))historyItems=snapshot;else bookmarkItems=snapshot;}return new ArrayList<>(snapshot.entries);}
+ void save(String k,String u){if(u==null||!u.startsWith("https://")||("history".equals(k)&&!recordHistory))return;ArrayList<String> a=items(k);if(!a.isEmpty()&&u.equals(a.get(0)))return;a.remove(u);a.add(0,u);String evicted=a.size()>200?a.remove(a.size()-1):null;android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",a));if(evicted!=null)removeUnusedTitle(edit,k,evicted,a);edit.apply();} ArrayList<String> items(String k){
+     if("history".equals(k)||"bookmarks".equals(k))return new ArrayList<>(readItems(k));
+     String raw=prefs.getString(k,"");return raw.isEmpty()?new ArrayList<>():new ArrayList<>(Arrays.asList(raw.split("\n")));
+ }
  private void recordVisit(String url,String title){
      if(exitCleaning||destroying)return;
      // Keep the journal and its title in one preference transaction.
@@ -814,8 +817,8 @@ public class MainActivity extends Activity {
  }
  private List<String> readItems(String k){
      String raw=prefs.getString(k,"");
-     if(raw.isEmpty())return Collections.emptyList();
-     if(raw.length()>262144)return Arrays.asList(raw.split("\n"));
+     if(raw.isEmpty()){if("history".equals(k))historyItems=null;else bookmarkItems=null;return Collections.emptyList();}
+     if(raw.length()>262144){if("history".equals(k))historyItems=null;else bookmarkItems=null;return Arrays.asList(raw.split("\n"));}
      ListSnapshot snapshot="history".equals(k)?historyItems:bookmarkItems;
      if(snapshot==null||!raw.equals(snapshot.raw)){
          snapshot=new ListSnapshot(raw);if("history".equals(k))historyItems=snapshot;else bookmarkItems=snapshot;
@@ -1169,12 +1172,12 @@ public class MainActivity extends Activity {
      if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))names.add("история переходов");
      return "\n\nАвтоочистка: "+android.text.TextUtils.join(", ",names)+".";
  }
- private void clearTabNavigationHistory(){
+ private void clearTabNavigationHistory(boolean persist){
      for(Tab t:pages){
          t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";
          t.resetNativeBack=false;if(t.web!=null)t.web.clearHistory();
      }
-     saveSession();
+     if(persist)saveSession();
  }
  private boolean cleanerBusy;
  private void cleanSelectedData(boolean[] selected){
@@ -1185,7 +1188,7 @@ public class MainActivity extends Activity {
      if(selected[0])clearHistoryJournal();
      boolean cacheOk=!selected[1]||clearResourceCache();
      if(selected[3])WebStorage.getInstance().deleteAllData();
-     if(selected[4])clearTabNavigationHistory();
+     if(selected[4])clearTabNavigationHistory(true);
      if(selected[0]||selected[1]||selected[4])previews.evictAll();
      String status="Выбранная очистка выполнена";
      if(!cacheOk)status+="; кэш недоступен";
@@ -1664,9 +1667,9 @@ public class MainActivity extends Activity {
      for(Tab t:pages)if(t.web!=null)t.web.stopLoading();
      if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.JOURNAL))clearHistoryJournal();
      boolean cacheOk=!AutoCleanPolicy.selected(mask,AutoCleanPolicy.CACHE)||clearResourceCache();
-     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))clearTabNavigationHistory();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))clearTabNavigationHistory(false);
      syncWebTimers(false);saveSession();
-     for(Tab t:pages){if(!AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK)){t.archivedBack.clear();t.archivedBack.addAll(t.lastKnownBack);}release(t);}
+     for(Tab t:pages)release(t);
      active=null;previews.evictAll();
      if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.STORAGE))WebStorage.getInstance().deleteAllData();
      if(!cacheOk)Toast.makeText(this,"Кэш был недоступен",Toast.LENGTH_SHORT).show();

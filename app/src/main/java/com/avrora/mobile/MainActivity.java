@@ -970,24 +970,71 @@ public class MainActivity extends Activity {
      TextView note=label("Отключение журнала не является режимом инкогнито: адреса открытых вкладок, история переходов, cookies и данные сайтов сохраняются. Ранее записанная история удаляется отдельно.",13,muted);
      note.setPadding(dp(6),dp(10),dp(6),dp(8));l.addView(note);
      LinearLayout data=settingsGroup(l,"Локальные данные");
-     settingsLink(data,"trash","Очистить данные","Управление кэшем и данными сайтов",()->{d.dismiss();clearDataMenu();});
+     settingsLink(data,"trash","Очистить данные","Управление кэшем и данными сайтов",()->{d.dismiss();clearDataMenu(this::privacySettings);});
      action(l,"Готово",d::dismiss);d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
- void clearDataMenu(){
-     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Очистить данные",this::menu);
-     TextView note=label("Можно очистить только кэш или удалить историю, cookies и кэш. Полная очистка может привести к выходу из аккаунтов.",15,fg);note.setPadding(dp(8),dp(8),dp(8),dp(16));l.addView(note);
+ private void clearTabNavigationHistory(){
+     for(Tab t:pages){
+         t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";
+         t.resetNativeBack=false;if(t.web!=null)t.web.clearHistory();
+     }
+     saveSession();
+ }
+ private boolean cleanerBusy;
+ private void cleanSelectedData(boolean[] selected){
+     if(cleanerBusy||destroying)return;
+     // Journal, cached resources, cookies, WebStorage and tab back history
+     // are independent. Never delete bookmarks, downloads or open tabs.
+     cleanerBusy=true;
+     if(selected[0])clearHistoryJournal();
+     boolean cacheOk=!selected[1]||clearResourceCache();
+     if(selected[3])WebStorage.getInstance().deleteAllData();
+     if(selected[4])clearTabNavigationHistory();
+     if(selected[0]||selected[1]||selected[4])previews.evictAll();
+     String status="Выбранная очистка выполнена";
+     if(!cacheOk)status+="; кэш недоступен";
+     if(selected[3])status+="; удаление хранилищ запрошено";
+     final String message=status;
+     if(selected[2]){
+         CookieManager.getInstance().removeAllCookies(removed->{
+             requestCookieFlush();cleanerBusy=false;
+             if(!destroying&&!isFinishing()&&!isDestroyed())
+                 Toast.makeText(this,message+(Boolean.TRUE.equals(removed)?" · cookies удалены":" · cookies не найдены"),Toast.LENGTH_LONG).show();
+         });
+     }else{
+         cleanerBusy=false;Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+     }
+ }
+ void clearDataMenu(){clearDataMenu(this::menu);}
+ private void clearDataMenu(Runnable back){
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Очистить данные",back);
+     TextView note=label("Выберите, какие данные удалить. Закладки, загрузки и открытые вкладки сохраняются.",14,fg);note.setPadding(dp(6),dp(6),dp(6),dp(12));l.addView(note);
      action(l,"Очистить только кэш",()->{
+         if(cleanerBusy)return;
          if(!clearResourceCache()){Toast.makeText(this,"Кэш недоступен. Откройте вкладку.",Toast.LENGTH_SHORT).show();return;}
          d.dismiss();Toast.makeText(this,"Кэш очищен. История и аккаунты сохранены.",Toast.LENGTH_SHORT).show();
      });
-     Button remove=button("Удалить все данные",()->{
-         clearHistoryJournal();
-         CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();
-         clearResourceCache();
-         for(Tab t:pages){t.sessionHistoryValid=false;t.archivedBack.clear();t.lastKnownBack.clear();t.openerId="";t.resetNativeBack=false;if(t.web!=null)t.web.clearHistory();}
-         saveSession();previews.evictAll();d.dismiss();Toast.makeText(this,"Данные очищены",Toast.LENGTH_SHORT).show();
+     boolean[] selected=new boolean[5];
+     LinearLayout group=settingsGroup(l,"Выборочная очистка");
+     settingsToggle(group,"history","Журнал посещений","Список посещённых страниц",false,on->selected[0]=on);
+     settingsToggle(group,"trash","Кэш страниц","Временные ресурсы WebView",false,on->selected[1]=on);
+     settingsToggle(group,"shield","Cookies","Может привести к выходу из аккаунтов",false,on->selected[2]=on);
+     settingsToggle(group,"settings","Хранилища сайтов","Локальные данные сайтов WebStorage",false,on->selected[3]=on);
+     settingsToggle(group,"tab-count","История переходов вкладок","Удаляет доступные переходы назад, но не закрывает вкладки",false,on->selected[4]=on);
+     TextView warning=label("Открытые сайты могут снова записать данные. Очистка WebStorage запрашивается у Android и не гарантирует удаление всех типов хранилищ.",12,muted);
+     warning.setPadding(dp(6),dp(8),dp(6),dp(8));l.addView(warning);
+     Button remove=button("Удалить выбранное",()->{
+         if(cleanerBusy){Toast.makeText(this,"Очистка уже выполняется",Toast.LENGTH_SHORT).show();return;}
+         boolean any=false;for(boolean value:selected)any|=value;
+         if(!any){Toast.makeText(this,"Выберите хотя бы один пункт",Toast.LENGTH_SHORT).show();return;}
+         final boolean[] requested=selected.clone();
+         new android.app.AlertDialog.Builder(this).setTitle("Удалить выбранные данные?")
+             .setMessage(requested[2]||requested[3]?"Некоторые сайты могут потребовать повторного входа.":"Выбранные данные будут удалены.")
+             .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(dialog,which)->{
+                 if(cleanerBusy)return;d.dismiss();cleanSelectedData(requested);
+             }).show();
      });remove.setTextSize(16);remove.setTextColor(0xffffb4b4);l.addView(remove,new LinearLayout.LayoutParams(-1,dp(48)));
-     action(l,"Отмена",()->{d.dismiss();menu();});d.show();d.getWindow().setLayout(-1,-2);
+     action(l,"Отмена",()->{d.dismiss();back.run();});d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
  private static final String[] MENU_NAMES={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};
  private static final String[] MENU_ICONS={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit"};

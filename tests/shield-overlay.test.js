@@ -134,6 +134,26 @@ assert.equal(filter.subscriptionClose({querySelectorAll:()=>[control({class:"mod
   assert.equal(filter.compactAdPopup(ad,{left:0,top:0,right:100,bottom:40},400,800,true,true,false),false);
   assert.equal(filter.compactAdPopup(ad,{left:450,top:250,right:730,bottom:490},400,800,true,true,false),false);
 }
+// Video sites: slim edge advertisements, not video controls or content.
+{
+  const top={left:0,top:0,right:400,bottom:64};
+  const bottom={left:0,top:738,right:400,bottom:800};
+  const ad="Реклама\nERID: abc123\nПодробнее";
+  assert.equal(filter.videoSite("m.youtube.com"),true);
+  assert.equal(filter.videoSite("RUTUBE.RU."),true);
+  assert.equal(filter.videoSite("youtube.com.example.org"),false);
+  assert.equal(filter.videoSite("notrutube.ru"),false);
+  assert.equal(filter.videoBannerBox(ad,top,400,800,true,false),true);
+  assert.equal(filter.videoBannerBox(ad,bottom,400,800,true,false),true);
+  assert.equal(filter.videoBannerBox(ad,top,400,800,true,true),false);
+  assert.equal(filter.videoBannerBox(ad,top,400,800,false,false),false);
+  assert.equal(filter.videoBannerBox("Реклама",top,400,800,true,false),false);
+  assert.equal(filter.videoBannerBox("Пауза\nПолноэкранный режим",bottom,400,800,true,false),false);
+  assert.equal(filter.videoBannerBox(ad,{left:0,top:300,right:400,bottom:364},400,800,true,false),false);
+  assert.equal(filter.videoBannerBox(ad,{left:0,top:0,right:400,bottom:800},400,800,true,false),false);
+  assert.equal(filter.videoBannerBox(ad,{left:0,top:0,right:120,bottom:64},400,800,true,false),false);
+  assert.equal(filter.videoBannerBox(ad,{left:0,top:820,right:400,bottom:884},400,800,true,false),false);
+}
 console.log("Shield overlay classifier smoke tests passed");
 
 

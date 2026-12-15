@@ -108,6 +108,12 @@ if __name__ == "__main__":
         print("History, bookmarks and settings navigation passed")
         tap("Меню", "content-desc")
         tap("Очистить данные")
+        find_node("Выборочная очистка")
+        journal=find_node("Журнал посещений","content-desc")
+        assert journal.get("checked")=="false", "Cleaner must not preselect journal deletion"
+        tap("Журнал посещений","content-desc")
+        assert find_node("Журнал посещений","content-desc").get("checked")=="true"
+        tap("Журнал посещений","content-desc")
         tap("Очистить только кэш")
         open_tabs(3)
         tap("Готово")

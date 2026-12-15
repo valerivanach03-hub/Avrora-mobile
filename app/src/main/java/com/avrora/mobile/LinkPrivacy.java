@@ -37,7 +37,9 @@ final class LinkPrivacy {
             if(!changed)return raw;
             int q=raw.indexOf('?'),fragment=raw.indexOf('#');
             if(fragment>=0&&fragment<q)return raw;
-            String cleaned=raw.substring(0,q)+(kept.isEmpty()?"":"?"+String.join("&",kept))+(fragment<0?"":raw.substring(fragment));
+            StringBuilder cleanedQuery=new StringBuilder();
+            for(String part:kept){if(cleanedQuery.length()>0)cleanedQuery.append('&');cleanedQuery.append(part);}
+            String cleaned=raw.substring(0,q)+(kept.isEmpty()?"":"?"+cleanedQuery)+(fragment<0?"":raw.substring(fragment));
             return BrowserSecurity.validHttps(cleaned)?cleaned:raw;
         }catch(Exception e){return raw;}
     }

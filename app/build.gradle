@@ -31,6 +31,9 @@ android {
          include 'wallpaper_1.jpg', 'wallpaper_2.jpg', 'wallpaper_3.jpg', 'wallpaper_4.jpg', 'wallpaper_5.jpg'
      }
      into(generatedWallpapers)
+     // The archive and include pattern are tracked inputs of this Sync task.
+     // Opt in to restoring the generated assets after clean CI builds.
+     outputs.cacheIf('Bundled wallpaper extraction is deterministic') { true }
      doLast {
          (1..5).each { index ->
              def image = new File(destinationDir, "wallpaper_${index}.jpg")

@@ -37,17 +37,20 @@ public final class PrivateActivity extends Activity {
         try{return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);}
         catch(RuntimeException|LinkageError e){return false;}
     }
-    // Called on the UI thread, never remove the normal profile.
+    // At most one successful orphan enumeration per process. Failed deletion
+    // of an already-loaded profile is retried in a fresh process, not in a loop.
+    private static boolean swept;
     static void sweep(){
         if(swept||!supported())return;
         try{
             ProfileStore store=ProfileStore.getInstance();
-            for(String name:new ArrayList<>(store.getAllProfileNames())){
-                if(ownedProfile(name)&&!name.equals(liveProfile)&&!deferredProfiles.contains(name)){
-                    try{store.deleteProfile(name);}catch(RuntimeException ignored){deferredProfiles.add(name);}
+            List<String> names=store.getAllProfileNames();
+            swept=true;
+            for(String name:names){
+                if(ownedProfile(name)&&!name.equals(liveProfile)){
+                    try{store.deleteProfile(name);}catch(RuntimeException ignored){}
                 }
             }
-            swept=true;
         }catch(RuntimeException|LinkageError ignored){}
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}

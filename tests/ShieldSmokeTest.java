@@ -268,6 +268,26 @@ public class ShieldSmokeTest {
         expect(autoMask==AutoCleanPolicy.CACHE,true,"disable one category");
         expect(AutoCleanPolicy.sanitize(255)==AutoCleanPolicy.ALL,true,"unknown bits ignored");
         expect(AutoCleanPolicy.changed(autoMask,128,true)==autoMask,true,"unknown category ignored");
+        expect("https://example.org/article?q=a%20b#section".equals(LinkPrivacy.clean("https://example.org/article?utm_source=ad&q=a%20b&fbclid=123#section")),true,"remove tracking while preserving raw search and fragment");
+        expect("https://example.org/".equals(LinkPrivacy.clean("https://example.org/?gclid=123")),true,"remove empty tracking-only query");
+        expect("https://example.org/?q=a+b&q=c%2Fd".equals(LinkPrivacy.clean("https://example.org/?q=a+b&UTM_MEDIUM=ad&q=c%2Fd")),true,"preserve duplicates and encoding");
+        expect("https://example.org/?q=abc".equals(LinkPrivacy.clean("https://example.org/?%75tm_source=x&q=abc")),true,"encoded tracking key");
+        for(String unchanged:new String[]{
+            "https://example.org/?q=abc",
+            "https://example.org/oauth/callback?utm_source=x&code=abc&state=xyz",
+            "https://example.org/download/file?utm_source=x",
+            "https://example.org/?X-Amz-Signature=abc&utm_source=x",
+            "https://example.org/?signature=abc&fbclid=123",
+            "https://example.org/?token=abc&gclid=123",
+            "https://example.org/?utm_source=x;id=2",
+            "https://example.org/?utm_source=x&&q=1",
+            "https://example.org/#fragment?utm_source=x",
+            "https://example.org/?utm_source_extra=x",
+            "http://example.org/?utm_source=x",
+            "https://example.org@evil.org/?utm_source=x",
+            "https://example.org/?utm_source=%ZZ"
+        })expect(unchanged.equals(LinkPrivacy.clean(unchanged)),true,"preserve sensitive or ambiguous URL");
+        expect(LinkPrivacy.clean(null)==null,true,"null link");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
      if(!hasFocus){cancelFullscreenRehide();return;}
      if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
  }
- @Override protected void onStart(){super.onStart();stopped=false;frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);root.removeCallbacks(startupUpdateCheck);root.postDelayed(startupUpdateCheck,300L);}
+ @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(()->{if(!destroying&&!isFinishing())PrivateActivity.sweep();},1500L);}stopped=false;frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();if(updater==null)updater=new AvroraUpdater(this);root.removeCallbacks(startupUpdateCheck);root.postDelayed(startupUpdateCheck,300L);}
  private static final Object COOKIE_FLUSH_LOCK=new Object();
  private static boolean cookieFlushRunning,cookieFlushPending;
  private static void requestCookieFlush(){
@@ -984,8 +984,16 @@ public class MainActivity extends Activity {
      android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");
      removeOrphanTitles(edit,Collections.emptyList(),items("bookmarks"));edit.apply();historyItems=null;
  }
+ private boolean privateSweepScheduled;
+ private void openPrivateWindow(){
+     if(destroying||exitCleaning||isFinishing())return;
+     if(!PrivateActivity.supported()){Toast.makeText(this,"Приватный профиль недоступен. Обновите Android System WebView.",Toast.LENGTH_LONG).show();return;}
+     startActivity(new Intent(this,PrivateActivity.class));
+ }
  private void privacySettings(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Avrora Privacy",this::settings);
+     LinearLayout privateMode=settingsGroup(l,"Приватный просмотр");
+     settingsLink(privateMode,"shield","Приватное окно",PrivateActivity.supported()?"Отдельный профиль · закрывается при сворачивании":"Недоступно в текущем WebView",()->{d.dismiss();openPrivateWindow();});
      LinearLayout group=settingsGroup(l,"История посещений");
      settingsToggle(group,"history","Сохранять историю","Записывать новые посещения в журнал браузера",recordHistory,on->{
          recordHistory=on;prefs.edit().putBoolean("privacy_record_history",on).apply();
@@ -1186,9 +1194,9 @@ public class MainActivity extends Activity {
      });remove.setTextSize(16);remove.setTextColor(0xffffb4b4);l.addView(remove,new LinearLayout.LayoutParams(-1,dp(48)));
      action(l,"Отмена",()->{d.dismiss();back.run();});d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
  }
- private static final String[] MENU_NAMES={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера"};
- private static final String[] MENU_ICONS={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit"};
- void menu(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"AVRORA · Меню");for(int i=0;i<MENU_NAMES.length;i++){final int k=i;menuAction(l,MENU_NAMES[i],MENU_ICONS[i],()->{d.dismiss();switch(k){case 0:retrySecurityPage();break;case 1:if(active!=null)save("bookmarks",active.getUrl());break;case 2:showList("bookmarks","Закладки");break;case 3:showList("history","История");break;case 4:downloads().show();break;case 5:settings();break;case 6:clearDataMenu();break;case 7:confirmExit();break;}});}d.show();d.getWindow().setLayout(-1,-2);}
+ private static final String[] MENU_NAMES={"Обновить страницу","Добавить закладку","Закладки","История","Загрузки","Настройки","Очистить данные","Выйти из браузера","Приватное окно"};
+ private static final String[] MENU_ICONS={"refresh","bookmark-add","bookmark","history","download","settings","trash","exit","shield"};
+ void menu(){Dialog d=new Dialog(this);LinearLayout l=sheet(d,"AVRORA · Меню");for(int i=0;i<MENU_NAMES.length;i++){final int k=i;menuAction(l,MENU_NAMES[i],MENU_ICONS[i],()->{d.dismiss();switch(k){case 0:retrySecurityPage();break;case 1:if(active!=null)save("bookmarks",active.getUrl());break;case 2:showList("bookmarks","Закладки");break;case 3:showList("history","История");break;case 4:downloads().show();break;case 5:settings();break;case 6:clearDataMenu();break;case 7:confirmExit();break;case 8:openPrivateWindow();break;}});}d.show();d.getWindow().setLayout(-1,-2);}
  private View themePreview(boolean black,android.graphics.Bitmap photo){
      View preview=new View(this){
          final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.FILTER_BITMAP_FLAG);

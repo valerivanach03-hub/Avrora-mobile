@@ -49,6 +49,8 @@ jobs:
         run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
+      - name: Verify complete update history
+        run: python3 tests/check-release-history.py
       - name: Test frame report parser
         run: python3 tests/android-frame-report.py --self-test
       - name: Build release APK
@@ -67,7 +69,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None, "Damaged APK"
               names = set(z.namelist())
-              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js", "assets/release_notes.txt"}
+              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js", "assets/release_notes.txt", "assets/release_history.json"}
               required.update(f"assets/wallpaper_{i}.jpg" for i in range(1, 6))
               assert required <= names, f"Missing APK entries: {required - names}"
               dex = sum(i.compress_size for i in z.infolist() if re.fullmatch(r"classes[0-9]*\.dex", i.filename))

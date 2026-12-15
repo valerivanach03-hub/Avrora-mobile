@@ -4,6 +4,16 @@ package com.avrora.mobile;
 final class ReleaseNotes {
     static final int LIMIT=6000;
     private ReleaseNotes(){}
+    // The surrounding panel already renders the version and "Что нового".
+    static String description(String raw){
+        String notes=plain(raw);
+        int newline=notes.indexOf('\n');
+        if(newline>=0&&notes.substring(0,newline).matches("Avrora Mobile [0-9]+\\.[0-9]+\\.[0-9]+ — .+"))
+            notes=notes.substring(newline+1).trim();
+        if(notes.equals("Что нового"))return "";
+        if(notes.startsWith("Что нового\n"))notes=notes.substring("Что нового\n".length()).trim();
+        return notes;
+    }
     static String plain(String raw){
         if(raw==null||raw.isEmpty())return "";
         StringBuilder out=new StringBuilder(Math.min(raw.length(),LIMIT));

@@ -70,7 +70,13 @@ public final class PrivateActivity extends Activity {
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         profile=PREFIX+UUID.randomUUID();liveProfile=profile;
         try{
-            web=new WebView(this);
+            web=new WebView(this){
+                private final KeyboardSwipe keyboardSwipe=new KeyboardSwipe(PrivateActivity.this);
+                @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
+                    keyboardSwipe.observe(this,address,event);
+                    return super.dispatchTouchEvent(event);
+                }
+            };
             WebViewCompat.setProfile(web,profile);
             Profile isolated=WebViewCompat.getProfile(web);
             privateCookies=isolated.getCookieManager();

@@ -125,6 +125,12 @@ public class ShieldSmokeTest {
         expect(ShieldRules.verificationPage("https://yandex.ru/showcaptcha-other"),false,"verification path boundary");
         expect(ShieldRules.verificationPage("http://yandex.ru/showcaptcha"),false,"verification requires HTTPS");
         expect(ShieldRules.verificationPage("https://yandex.ru:444/showcaptcha"),false,"verification port boundary");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(0,-36,24),true,"upward swipe hides keyboard");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(0,36,24),true,"downward swipe hides keyboard");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(3,10,24),false,"tap or short movement keeps keyboard");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(50,5,24),false,"horizontal swipe keeps keyboard");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(30,35,24),false,"diagonal swipe keeps keyboard");
+        expect(ChromeScrollPolicy.keyboardDismissSwipe(10,24,24),true,"vertical swipe threshold");
         expect(ChromeScrollPolicy.hideLower(0,-45,36),true,"bottom upward swipe hides");
         expect(ChromeScrollPolicy.hideLower(0,45,36),false,"bottom downward swipe ignored");
         expect(ChromeScrollPolicy.hideLower(80,-45,36),false,"bottom horizontal swipe ignored");

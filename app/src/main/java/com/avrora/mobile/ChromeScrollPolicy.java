@@ -3,6 +3,9 @@ package com.avrora.mobile;
 /** One decision per deliberate, vertical single-finger gesture. */
 final class ChromeScrollPolicy {
     static final int NONE=0,HIDE=1,SHOW=2;
+    static boolean keyboardDismissSwipe(float dx,float dy,int threshold){
+        return threshold>0&&Math.abs(dy)>=threshold&&Math.abs(dy)>=Math.abs(dx)*1.5f;
+    }
     static boolean hideLower(float dx,float dy,int threshold){return dy<=-threshold&&-dy>=Math.abs(dx)*1.6f;}
     static boolean rejectPull(float dx,float dy,int slop){
         return dy<-slop||Math.abs(dx)>slop&&Math.abs(dx)>Math.max(0,dy)*.65f;

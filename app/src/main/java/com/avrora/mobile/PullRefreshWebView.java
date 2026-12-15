@@ -14,6 +14,7 @@ import android.widget.TextView;
  * starting at the top of the WebView. Never intercept system edge navigation. */
 final class PullRefreshWebView extends WebView {
     private final MainActivity a;
+    private final KeyboardSwipe keyboardSwipe;
     private final int slop, threshold, edge, indicatorTravel;
     private float startX,startY;
     private int pointer=-1;
@@ -24,7 +25,7 @@ final class PullRefreshWebView extends WebView {
     private boolean checkedUrlAllowed;
 
     PullRefreshWebView(MainActivity activity){
-        super(activity);a=activity;
+        super(activity);a=activity;keyboardSwipe=new KeyboardSwipe(activity);
         slop=Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(),a.dp(12));
         threshold=a.dp(88);
         edge=a.dp(24);
@@ -88,6 +89,7 @@ final class PullRefreshWebView extends WebView {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(a.active==this)keyboardSwipe.observe(this,a.address,event);
         if(a.dynamicChrome!=null)a.dynamicChrome.touch(this,event);
         return super.dispatchTouchEvent(event);
     }
@@ -95,7 +97,7 @@ final class PullRefreshWebView extends WebView {
         final int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
-            candidate=startX>edge&&startX<getWidth()-edge
+            candidate=!keyboardSwipe.startedWithKeyboard()&&startX>edge&&startX<getWidth()-edge
                 &&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&eligible();
             if(candidate)gestureGeneration=a.current.navigationGeneration;
             boolean handled=super.onTouchEvent(event);

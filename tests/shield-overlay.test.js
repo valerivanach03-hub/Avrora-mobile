@@ -154,6 +154,25 @@ assert.equal(filter.subscriptionClose({querySelectorAll:()=>[control({class:"mod
   assert.equal(filter.videoBannerBox(ad,{left:0,top:0,right:120,bottom:64},400,800,true,false),false);
   assert.equal(filter.videoBannerBox(ad,{left:0,top:820,right:400,bottom:884},400,800,true,false),false);
 }
+// Music-site display advertising: never classify the audio player or queue.
+{
+  const strip={left:0,top:0,right:400,bottom:64};
+  const card={left:20,top:300,right:380,bottom:580};
+  const ad="Реклама\nERID: abc123\nПодробнее";
+  const grid="Реклама\nexample.ru\nexample.net\nПерейти на сайт";
+  assert.equal(filter.musicBannerBox(ad,strip,400,800,true,false),true);
+  assert.equal(filter.musicBannerBox(ad,card,400,800,true,false),true);
+  assert.equal(filter.musicBannerBox(grid,card,400,800,true,false),true);
+  assert.equal(filter.musicBannerBox(grid,card,400,800,true,true),false);
+  assert.equal(filter.musicBannerBox(ad,strip,400,800,true,true),false);
+  assert.equal(filter.musicBannerBox(ad,strip,400,800,false,false),false);
+  assert.equal(filter.musicBannerBox("Реклама",strip,400,800,true,false),false);
+  assert.equal(filter.musicBannerBox("Реклама\nexample.ru\nexample.net",card,400,800,true,false),false);
+  assert.equal(filter.musicBannerBox("Следующий трек\nПауза\nГромкость",strip,400,800,true,false),false);
+  assert.equal(filter.musicBannerBox(ad,{left:0,top:0,right:400,bottom:800},400,800,true,false),false);
+  assert.equal(filter.musicBannerBox(ad,{left:0,top:0,right:120,bottom:80},400,800,true,false),false);
+  assert.equal(filter.musicBannerBox(ad,{left:0,top:820,right:400,bottom:900},400,800,true,false),false);
+}
 console.log("Shield overlay classifier smoke tests passed");
 
 

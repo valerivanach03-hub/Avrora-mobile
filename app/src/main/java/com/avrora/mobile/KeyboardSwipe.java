@@ -14,7 +14,7 @@ final class KeyboardSwipe {
     private final int threshold, edge;
     private int pointer = -1;
     private float startX, startY;
-    private boolean startedWithKeyboard;
+    private boolean startedWithInput;
 
     KeyboardSwipe(Context context) {
         float density = context.getResources().getDisplayMetrics().density;
@@ -35,15 +35,16 @@ final class KeyboardSwipe {
         return root.getHeight() - visible.height() > Math.max(threshold * 4, root.getHeight() / 5);
     }
 
-    boolean startedWithKeyboard() { return startedWithKeyboard; }
+    boolean startedWithInput() { return startedWithInput; }
 
     void observe(View page, AddressField address, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 startX = event.getRawX();
                 startY = event.getRawY();
-                startedWithKeyboard = keyboardVisible(page);
-                pointer = startedWithKeyboard && event.getX() >= edge && event.getX() <= page.getWidth() - edge
+                // An active address draft is sufficient, even before IME insets arrive.
+                startedWithInput = ChromeScrollPolicy.trackInputDismiss(address != null && address.isEditingAddress(), keyboardVisible(page));
+                pointer = startedWithInput && event.getX() >= edge && event.getX() <= page.getWidth() - edge
                     ? event.getPointerId(0) : -1;
                 return;
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -56,7 +57,12 @@ final class KeyboardSwipe {
                 float dy = event.getRawY() - startY;
                 if (ChromeScrollPolicy.keyboardDismissSwipe(dx, dy, threshold)) {
                     pointer = -1;
-                    if (address != null && address.hasFocus() && address.cancelEditing()) return;
+                    // The WebView may already have taken focus on ACTION_DOWN.
+                    // Restore the address by edit state, not focus or keyboard visibility.
+                    if (address != null && address.cancelEditing()) {
+                        page.requestFocus();
+                        return;
+                    }
                     InputMethodManager ime = (InputMethodManager) page.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (ime != null) ime.hideSoftInputFromWindow(page.getWindowToken(), 0);
                 } else if (Math.abs(dx) >= threshold && Math.abs(dx) >= Math.abs(dy)) {
@@ -66,7 +72,7 @@ final class KeyboardSwipe {
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP:
                 pointer = -1;
-                startedWithKeyboard = false;
+                startedWithInput = false;
                 return;
             default:
         }

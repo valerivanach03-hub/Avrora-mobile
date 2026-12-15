@@ -38,10 +38,13 @@ final class AddressField extends EditText {
         if (!pageAddress.contentEquals(getText())) setText(pageAddress);
     }
 
+    boolean isEditingAddress() { return editing; }
+
     boolean cancelEditing() {
         if (!editing) return false;
         finishPageSelection();
         setPageAddress(pageAddress, true);
+        setSelection(0);
         InputMethodManager ime = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (ime != null) ime.hideSoftInputFromWindow(getWindowToken(), 0);
         clearFocus();

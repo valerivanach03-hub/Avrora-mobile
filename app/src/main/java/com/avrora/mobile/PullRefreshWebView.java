@@ -97,7 +97,7 @@ final class PullRefreshWebView extends WebView {
         final int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             reset();startX=event.getX();startY=event.getY();pointer=event.getPointerId(0);
-            candidate=!keyboardSwipe.startedWithKeyboard()&&startX>edge&&startX<getWidth()-edge
+            candidate=!keyboardSwipe.startedWithInput()&&startX>edge&&startX<getWidth()-edge
                 &&(a.dynamicChrome==null||a.dynamicChrome.allowsPullRefresh())&&eligible();
             if(candidate)gestureGeneration=a.current.navigationGeneration;
             boolean handled=super.onTouchEvent(event);

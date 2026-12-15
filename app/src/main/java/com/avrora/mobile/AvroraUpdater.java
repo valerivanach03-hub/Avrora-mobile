@@ -43,6 +43,7 @@ final class AvroraUpdater {
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->{a.prefs.edit().putBoolean("auto_update",on).apply();if(!on)retryHandler.removeCallbacks(retryStartup);});l.addView(auto);
         a.action(l,"Что нового в установленной версии",()->{d.dismiss();showInstalledNotes();});
+        a.action(l,"История обновлений",()->{d.dismiss();showReleaseHistory();});
         a.action(l,"Проверить обновления",()->{d.dismiss();check(true);});
         a.action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
     }
@@ -141,12 +142,57 @@ final class AvroraUpdater {
             return ReleaseNotes.plain(out.toString("UTF-8"));
         }catch(IOException e){return "";}
     }
+    private JSONArray releaseHistory(){
+        try(InputStream in=a.getAssets().open("release_history.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>1024*1024)return new JSONArray();out.write(buf,0,n);}
+            return new JSONArray(out.toString("UTF-8"));
+        }catch(IOException|JSONException e){return new JSONArray();}
+    }
+    private void showReleaseHistory(){
+        if(!visible())return;
+        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"История обновлений",this::settings);
+        TextView intro=a.label("Все версии AVRORA · от новых к ранним. Архив доступен без интернета.",13,a.muted);
+        l.addView(intro);gap(l,12);
+        JSONArray history=releaseHistory();
+        if(history.length()==0){
+            l.addView(a.label("Архив версий недоступен.",14,a.muted));
+            a.action(l,"Описание установленной версии",()->{d.dismiss();showInstalledNotes();});
+        }
+        String installed=installedName();
+        for(int i=history.length()-1;i>=0;i--){
+            JSONObject item=history.optJSONObject(i);if(item==null)continue;
+            String version=item.optString("version"),title=ReleaseNotes.plain(item.optString("title")),notes=ReleaseNotes.plain(item.optString("notes")),kind=item.optString("kind");
+            if(!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+")||title.isEmpty()||notes.isEmpty())continue;
+            boolean current=version.equals(installed);
+            LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setPadding(a.dp(12),a.dp(10),a.dp(12),a.dp(10));
+            block.setBackground(surface(a.bg,14,current?a.teal:a.line));
+            TextView label=a.label(version+" · "+title,16,current?a.teal:a.fg);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(label);
+            String status=current?"Установлена":("candidate".equals(kind)?"Этап разработки · включён в следующую версию":"Описание изменений");
+            block.addView(a.label(status+"  ›",12,a.muted));
+            block.setContentDescription("Версия "+version);block.setFocusable(true);
+            block.setOnClickListener(v->{d.dismiss();showHistoryDetails(version,title,notes,kind);});
+            l.addView(block,new LinearLayout.LayoutParams(-1,-2));gap(l,8);
+        }
+        a.action(l,"Готово",d::dismiss);d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+    }
+    private void showHistoryDetails(String version,String title,String notes,String kind){
+        if(!visible())return;
+        Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Версия "+version,this::showReleaseHistory);
+        l.addView(a.label(title,18,a.teal));gap(l,10);
+        if("reconstructed".equals(kind)){
+            l.addView(a.label("Краткое описание восстановлено по истории изменений проекта.",12,a.muted));gap(l,8);
+        }
+        notesBlock(l,notes);
+        a.action(l,"К истории обновлений",()->{d.dismiss();showReleaseHistory();});
+        d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+    }
     private void notesBlock(LinearLayout l,String notes){
         LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setPadding(a.dp(12),a.dp(12),a.dp(12),a.dp(12));
         block.setBackground(surface(a.bg,14,a.line));
         TextView heading=a.label("Что нового",16,a.teal);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(heading);
         gap(block,8);
-        TextView body=a.label(notes==null||notes.isEmpty()?"Описание для этой версии не опубликовано.":notes,14,a.fg);
+        String description=ReleaseNotes.description(notes);
+        TextView body=a.label(description.isEmpty()?"Описание для этой версии не опубликовано.":description,14,a.fg);
         body.setAutoLinkMask(0);body.setLinksClickable(false);body.setLineSpacing(a.dp(3),1f);block.addView(body,new LinearLayout.LayoutParams(-1,-2));
         l.addView(block,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
     }

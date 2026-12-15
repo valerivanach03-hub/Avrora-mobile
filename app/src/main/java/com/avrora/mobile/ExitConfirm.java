@@ -64,7 +64,7 @@ final class ExitConfirm {
         TextView title=a.label("Выйти из AVRORA?",22,a.fg);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,-2,1);titleParams.leftMargin=a.dp(14);header.addView(title,titleParams);
         l.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        TextView note=a.label("Открытые вкладки, закладки, быстрый доступ и настройки сохранятся.",16,0xffe4edef);
+        TextView note=a.label("Открытые вкладки, закладки, быстрый доступ и настройки сохранятся."+a.exitPrivacyNote(),16,0xffe4edef);
         note.setLineSpacing(a.dp(3),1f);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=a.dp(16);np.bottomMargin=a.dp(22);l.addView(note,np);
         LinearLayout actions=new LinearLayout(a);actions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         Button cancel=a.button("Отмена",d::dismiss);cancel.setTextSize(15);cancel.setTextColor(0xff9edbda);

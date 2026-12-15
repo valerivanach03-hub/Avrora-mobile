@@ -78,6 +78,46 @@ jobs:
             echo '- Verified versionCode increment and all five wallpaper hashes.'
             echo '- Timings exclude SDK setup, signing and emulator tests.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify Gradle configuration cache
+        shell: bash
+        env:
+          AVRORA_VERSION_CODE: '1002'
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/avrora-build-speed"
+          mkdir -p "$logs"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          # Fail on configuration cache incompatibilities; never suppress warnings.
+          start=$SECONDS
+          gradle --daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$logs/config-first.log"
+          first=$((SECONDS - start))
+          grep -Fq 'Configuration cache entry stored' "$logs/config-first.log"
+          start=$SECONDS
+          gradle --daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$logs/config-repeat.log"
+          repeat=$((SECONDS - start))
+          grep -Fq 'Reusing configuration cache' "$logs/config-repeat.log"
+          "$aapt" dump badging "$apk" > "$logs/config-version-before.txt"
+          grep -q "versionCode='1002'" "$logs/config-version-before.txt"
+          start=$SECONDS
+          AVRORA_VERSION_CODE=1003 gradle --daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$logs/config-new-version.log"
+          changed=$((SECONDS - start))
+          "$aapt" dump badging "$apk" > "$logs/config-version-after.txt"
+          grep -q "versionCode='1003'" "$logs/config-version-after.txt"
+          python3 - <<'PY'
+          import hashlib, zipfile
+          with zipfile.ZipFile("app/src/main/wallpapers/Avrora-wallpapers.zip") as source, zipfile.ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
+              for i in range(1, 6):
+                  name = f"wallpaper_{i}.jpg"
+                  assert hashlib.sha256(source.read(name)).digest() == hashlib.sha256(apk.read("assets/" + name)).digest(), name
+          PY
+          {
+            echo '### Configuration cache benchmark'
+            echo "- Initial configuration: ${first} s"
+            echo "- Reused configuration: ${repeat} s"
+            echo "- New versionCode: ${changed} s"
+            echo '- Verified configuration reuse, version increment, and wallpaper hashes.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload compilation logs
         if: always()
         uses: actions/upload-artifact@v4

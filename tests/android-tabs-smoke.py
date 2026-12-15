@@ -11,8 +11,8 @@ def adb(*args):
 def find_node(value, attribute="text"):
     for attempt in range(10):
         try:
-            adb("shell", "uiautomator", "dump", "/sdcard/avrora-smoke.xml")
-            root = ET.fromstring(adb("shell", "cat", "/sdcard/avrora-smoke.xml"))
+            # One shell round trip and no stale hierarchy after a failed dump.
+            root = ET.fromstring(adb("shell", "rm -f /sdcard/avrora-smoke.xml; uiautomator dump /sdcard/avrora-smoke.xml >/dev/null && cat /sdcard/avrora-smoke.xml"))
             nodes = list(root.iter("node"))
             # A real update offer may appear on the baseline release.
             # Dismiss only this known dialog, never arbitrary error screens.
@@ -41,7 +41,9 @@ def tap(value, attribute="text"):
     node = find_node(value, attribute)
     left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
-    time.sleep(1)
+    # The next find_node waits for UIAutomator's idle state and polls
+    # for the required element; avoid a full fixed second after every tap.
+    time.sleep(0.25)
 
 def open_tabs(count):
     tap("Вкладки", "content-desc")

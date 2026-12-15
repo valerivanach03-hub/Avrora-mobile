@@ -28,6 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Measure clean build and cache reuse
         shell: bash
         env:
@@ -44,13 +45,37 @@ jobs:
           gradle --no-daemon --build-cache --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-build-speed/repeat.log"
           repeat=$((SECONDS - start))
           cached=$(grep -c 'FROM-CACHE$' "$RUNNER_TEMP/avrora-build-speed/repeat.log" || true)
-          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/avrora-build-speed/version-before.txt"
+          grep -q "versionCode='1000'" "$RUNNER_TEMP/avrora-build-speed/version-before.txt"
+          # Reuse the daemon for consecutive incremental builds, not for signing.
+          gradle --daemon --build-cache --console=plain assembleRelease > "$RUNNER_TEMP/avrora-build-speed/warm.log"
+          start=$SECONDS
+          gradle --daemon --build-cache --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-build-speed/incremental.log"
+          incremental=$((SECONDS - start))
+          start=$SECONDS
+          AVRORA_VERSION_CODE=1001 gradle --daemon --build-cache --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-build-speed/new-version.log"
+          changed=$((SECONDS - start))
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/avrora-build-speed/version-after.txt"
+          grep -q "versionCode='1001'" "$RUNNER_TEMP/avrora-build-speed/version-after.txt"
+          python3 - <<'PY'
+          import hashlib, zipfile
+          with zipfile.ZipFile("app/src/main/wallpapers/Avrora-wallpapers.zip") as source, zipfile.ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
+              for i in range(1, 6):
+                  name = f"wallpaper_{i}.jpg"
+                  assert hashlib.sha256(source.read(name)).digest() == hashlib.sha256(apk.read("assets/" + name)).digest(), name
+          PY
           {
             echo '### Gradle compilation benchmark'
             echo
             echo "- First clean build: ${first} s"
             echo "- Repeat clean build (same version): ${repeat} s"
             echo "- Tasks restored from cache: ${cached}"
+            echo "- Incremental no-change build (warm daemon): ${incremental} s"
+            echo "- Incremental versionCode change (warm daemon): ${changed} s"
+            echo '- Verified versionCode increment and all five wallpaper hashes.'
             echo '- Timings exclude SDK setup, signing and emulator tests.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload compilation logs

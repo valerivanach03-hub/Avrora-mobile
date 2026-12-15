@@ -79,13 +79,18 @@ final class ShieldRules {
         if(cache!=null){cache.keys[index]=hostname;cache.values[index]=policy;}
         return policy;
     }
+    // A path rule covers an endpoint or its descendants, not similarly
+    // named content. WebView supplies the decoded path without the query.
+    private static boolean endpoint(String path,String prefix){
+        return path.equals(prefix)||path.startsWith(prefix+"/");
+    }
     static boolean blockedResource(ResourcePolicy policy,String path){
         if(policy==ResourcePolicy.BLOCK)return true;
         if(policy==ResourcePolicy.ALLOW)return false;
         String p=path==null?"":path.toLowerCase(Locale.ROOT);
         if(policy==ResourcePolicy.YANDEX_PATH)
-            return p.startsWith("/ads/")||p.startsWith("/an/count")||p.startsWith("/an/rtb")||p.startsWith("/adfox/");
-        return p.startsWith("/pcode/")||p.startsWith("/partner-code-bundles/")||p.startsWith("/s3/adv/")||p.startsWith("/s3/yandex-ad-network/")||p.startsWith("/s3/rtb/")||p.startsWith("/safeframe/")||p.startsWith("/s3/ads/");
+            return endpoint(p,"/ads")||endpoint(p,"/an/count")||endpoint(p,"/an/rtb")||endpoint(p,"/adfox");
+        return endpoint(p,"/pcode")||endpoint(p,"/partner-code-bundles")||endpoint(p,"/s3/adv")||endpoint(p,"/s3/yandex-ad-network")||endpoint(p,"/s3/rtb")||endpoint(p,"/safeframe")||endpoint(p,"/s3/ads");
     }
     static boolean blockedRequest(String hostname,String path){
         return blockedResource(resourcePolicy(hostname),path);

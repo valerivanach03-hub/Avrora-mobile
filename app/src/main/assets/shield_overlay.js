@@ -41,6 +41,23 @@
     const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
     return w>=width*.65&&h>=height*.12&&rect.bottom>=height*.91&&rect.top>=height*.32&&h<=height*.68;
   }
+  function videoSite(host){
+    const h=String(host||"").toLowerCase().replace(/\.$/,"");
+    return h==="youtube.com"||h.endsWith(".youtube.com")||h==="rutube.ru"||h.endsWith(".rutube.ru");
+  }
+  // Slim display banners near the viewport edges can escape the existing
+  // fullscreen/bottom-overlay geometry rules. Require explicit ad evidence.
+  function videoBannerGeometry(rect,width,height){
+    if(!rect||width<=0||height<=0)return false;
+    const w=Math.min(rect.right,width)-Math.max(rect.left,0);
+    const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
+    return w>=width*.65&&h>=32&&h<=height*.22&&(rect.top<=height*.10||rect.bottom>=height*.90);
+  }
+  function videoBannerBox(text,rect,width,height,positioned,containsContent){
+    if(!positioned||containsContent||!videoBannerGeometry(rect,width,height))return false;
+    const t=String(text||"").trim();
+    return t.length<=1200&&adText(t,false,false);
+  }
   function siteMode(host,path){
     const h=String(host||"").toLowerCase().replace(/\.$/,"");
     if(h==="zaycev.net"||h.endsWith(".zaycev.net"))return "music";
@@ -188,7 +205,7 @@
     return !!el&&el.tagName==="AUDIO"&&el.isConnected&&el.paused===false&&!el.ended;
   }
   function applyFilter(enabled,siteSpecific,background=false){
-    const mode=siteMode(location.hostname,location.pathname);
+    const mode=siteMode(location.hostname,location.pathname),videoPlatform=videoSite(location.hostname);
     const old=window[KEY];
     if(old&&old.enabled===enabled&&old.siteSpecific===siteSpecific&&old.mode===mode&&typeof old.scan==="function"){if(typeof old.setBackground==="function")old.setBackground(background);old.scan();return;}
     if(old&&typeof old.stop==="function"){old.stop();delete window[KEY];}
@@ -294,13 +311,20 @@
         &&Math.min(rect.right,innerWidth)-Math.max(rect.left,0)>=innerWidth*.40
         &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)>=innerHeight*.12
         &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)<=innerHeight*.48;
+      const videoBanner=videoPlatform&&topHit&&(s.position==="fixed"||s.position==="sticky")
+        &&videoBannerGeometry(rect,innerWidth,innerHeight);
       // Reject impossible geometry before walking large descendant trees.
-      if(!full&&!bottom&&!promo&&!rutube&&!compact)return false;
+      if(!full&&!bottom&&!promo&&!rutube&&!compact&&!videoBanner)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
       if(rutube&&!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe'))return true;
       // Never hide a player or an interactive form simply because its
       // enclosing container also contains an advertisement.
       if(el.matches('video,audio,form,input,textarea,[contenteditable="true"]')||el.querySelector('video,audio,form,input,textarea,[contenteditable="true"]'))return false;
+      // Never classify an embedded player or its surrounding navigation
+      // as a new video-site banner; only independent display advertisements.
+      if(videoBanner&&!el.querySelector('iframe,nav,header,footer,[role="navigation"],[role="slider"],[role="toolbar"]')
+          &&!el.matches('iframe,nav,header,footer,[role="navigation"],[role="slider"],[role="toolbar"]')
+          &&videoBannerBox(renderedText(el,m),rect,innerWidth,innerHeight,positioned,false))return true;
       if(compact&&!el.querySelector('iframe,nav,header,footer,[role="navigation"]')&&compactAdPopup(renderedText(el,m),rect,innerWidth,innerHeight,topHit,positioned,false))return true;
       if(!full&&!bottom&&!promo)return false;
       let text,standalone;
@@ -375,7 +399,7 @@
       function add(el,hit){addCandidate(candidates,coverage,el,hit,parent,document.body);}
       // Start from what is actually covering the screen, including overlays
       // whose class name is randomized or whose HTML already existed.
-      for(const x of [.15,.5,.85])for(const y of (mode==="rutube"?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
+      for(const x of [.15,.5,.85])for(const y of (videoPlatform?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
         let el=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,innerWidth*x)),Math.max(0,Math.min(innerHeight-1,innerHeight*y)));
         if(el){
           for(let depth=0;depth<4&&el.shadowRoot&&typeof el.shadowRoot.elementFromPoint==="function";depth++){
@@ -475,5 +499,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio,compactAdPopup};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio,compactAdPopup,videoSite,videoBannerGeometry,videoBannerBox};
 })()

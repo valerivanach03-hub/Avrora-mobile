@@ -290,7 +290,10 @@
       const promo=mode==="search"&&promoCard(rect,innerWidth,innerHeight);
       const rutube=mode==="rutube"&&rutubeGeometry(rect,innerWidth,innerHeight)&&rutubePromo(renderedText(el,m));
       const positioned=["fixed","absolute","sticky"].includes(s.position)||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]');
-      const compact=topHit&&(s.position==="fixed"||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]'))&&positioned;
+      const compact=topHit&&(s.position==="fixed"||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]'))&&positioned
+        &&Math.min(rect.right,innerWidth)-Math.max(rect.left,0)>=innerWidth*.40
+        &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)>=innerHeight*.12
+        &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)<=innerHeight*.48;
       // Reject impossible geometry before walking large descendant trees.
       if(!full&&!bottom&&!promo&&!rutube&&!compact)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;

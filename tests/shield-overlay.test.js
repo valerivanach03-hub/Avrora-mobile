@@ -119,6 +119,21 @@ assert.equal(filter.subscriptionClose({querySelectorAll:()=>[control({class:"mod
   assert.equal(candidates.has(chain[15]),false);
   assert.equal(candidates.has(body),false);
 }
+// Compact ads require both evidence and a visible positioned modal.
+{
+  const rect={left:60,top:250,right:340,bottom:490};
+  const ad="Реклама\nERID: abc123\nПодробнее";
+  assert.equal(filter.compactAdPopup(ad,rect,400,800,true,true,false),true);
+  assert.equal(filter.compactAdPopup(ad,rect,400,800,false,true,false),false);
+  assert.equal(filter.compactAdPopup(ad,rect,400,800,true,false,false),false);
+  assert.equal(filter.compactAdPopup(ad,rect,400,800,true,true,true),false);
+  assert.equal(filter.compactAdPopup("Реклама",rect,400,800,true,true,false),false);
+  assert.equal(filter.compactAdPopup("Войти в аккаунт",rect,400,800,true,true,false),false);
+  assert.equal(filter.compactAdPopup("Принять cookies",rect,400,800,true,true,false),false);
+  assert.equal(filter.compactAdPopup(ad,{left:0,top:0,right:400,bottom:800},400,800,true,true,false),false);
+  assert.equal(filter.compactAdPopup(ad,{left:0,top:0,right:100,bottom:40},400,800,true,true,false),false);
+  assert.equal(filter.compactAdPopup(ad,{left:450,top:250,right:730,bottom:490},400,800,true,true,false),false);
+}
 console.log("Shield overlay classifier smoke tests passed");
 
 

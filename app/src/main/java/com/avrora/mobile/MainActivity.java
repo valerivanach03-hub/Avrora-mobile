@@ -1,12 +1,12 @@
 package com.avrora.mobile;
 import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.net.Uri; import android.view.*; import android.view.inputmethod.*; import android.webkit.*; import android.widget.*; import java.util.*; import java.io.*;
 public class MainActivity extends Activity {
- int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true,autoCleanEnabled,exitCleaning,acceptSiteCookies=true,cleanEnteredLinks; private int autoCleanMask; private boolean allowSiteFiles=true; private Set<String> blockedFileOrigins=Collections.emptySet(); String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
+ int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true,autoCleanEnabled,exitCleaning,acceptSiteCookies=true,cleanEnteredLinks,antiFingerprint; private int autoCleanMask; private boolean allowSiteFiles=true; private Set<String> blockedFileOrigins=Collections.emptySet(); String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
  private static final class PageFilter {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(accentText());b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+ public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);antiFingerprint=prefs.getBoolean("privacy_anti_fingerprint",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
      boolean keyboard=false,barsVisible=false;
      if(Build.VERSION.SDK_INT>=30){
          int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
@@ -142,6 +142,7 @@ public class MainActivity extends Activity {
  }
  void newTab(){if(pages.size()>=MAX_TABS){Toast.makeText(this,"Открыто 40 вкладок. Закройте ненужные.",Toast.LENGTH_SHORT).show();return;}Tab t=new Tab();pages.add(t);select(t);}
  WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
+ configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
      if(t.web==v&&!destroying&&sitePopups(t.url)&&ShieldRules.blockedRedirect(t.url,r.getUrl().toString(),r.hasGesture())){
@@ -183,7 +184,7 @@ public class MainActivity extends Activity {
      if(v==fileOwner){fileCallback=null;fileOwner=null;fileOrigin=null;}
      if(t==photoTab)clearSearchPhoto();
      t.archivedBack.clear();t.archivedBack.addAll(t.lastKnownBack);
-     t.web=null;t.pageFilter=null;t.cosmeticUrl="";t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.navigationTiming.reset();t.sessionHistoryValid=false;t.loadStarted=-1L;t.resetNativeBack=false;t.showingHome=false;t.navigationGeneration++;
+     t.fingerprintScript=null;t.web=null;t.pageFilter=null;t.cosmeticUrl="";t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.navigationTiming.reset();t.sessionHistoryValid=false;t.loadStarted=-1L;t.resetNativeBack=false;t.showingHome=false;t.navigationGeneration++;
      previews.remove(t);t.previewGeneration=-1L;
      t.rendererLost=!t.url.isEmpty()&&t.securityError.isEmpty();
      if(wasActive){frame.removeAllViews();securityPanel=null;active=null;progress.setVisibility(View.INVISIBLE);}
@@ -255,6 +256,27 @@ public class MainActivity extends Activity {
  String shieldOverlayScript;
  String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try(InputStream in=getAssets().open("shield_overlay.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);shieldOverlayScript=out.toString("UTF-8");}catch(IOException e){shieldOverlayScript="";}return shieldOverlayScript;}
  private final String[] cosmeticScripts=new String[8];
+ private String fingerprintSource;
+ private boolean fingerprintUnavailable;
+ private boolean supportsFingerprint(){
+     try{return androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT);}
+     catch(RuntimeException|LinkageError e){return false;}
+ }
+ private void configureFingerprint(Tab tab){
+     if(tab.web==null||(!antiFingerprint&&tab.fingerprintScript==null))return;
+     try{
+         if(tab.fingerprintScript!=null){tab.fingerprintScript.remove();tab.fingerprintScript=null;}
+         if(!antiFingerprint)return;
+         if(!supportsFingerprint()){fingerprintUnavailable=true;return;}
+         if(fingerprintSource==null){
+             try(InputStream in=getAssets().open("privacy_fingerprint.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                 byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                 fingerprintSource=out.toString("UTF-8");
+             }
+         }
+         tab.fingerprintScript=androidx.webkit.WebViewCompat.addDocumentStartJavaScript(tab.web,fingerprintSource,Collections.singleton("*"));
+     }catch(IOException|RuntimeException|LinkageError e){fingerprintUnavailable=true;}
+ }
  void applyShieldCosmetics(Tab t,WebView v){applyShieldCosmetics(t,v,false);}
  private void applyShieldCosmetics(Tab t,WebView v,boolean warmSelection){
      String url=t.url;if(t.web!=v||destroying||!secureUrl(url))return;
@@ -294,7 +316,7 @@ public class MainActivity extends Activity {
      WebView w=t.web;if(w==null)return;
      if(!destroying&&pages.contains(t)){ArrayList<String> history=backSnapshot(t);t.archivedBack.clear();t.archivedBack.addAll(history);}
      t.resetNativeBack=false;if(w==fileOwner)cancelWebFile();if(t==photoTab)clearSearchPhoto();
-     t.web=null;t.pageFilter=null;t.cosmeticUrl="";t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;
+     t.fingerprintScript=null;t.web=null;t.pageFilter=null;t.cosmeticUrl="";t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;
      t.navigationTiming.reset();t.sessionHistoryValid=false;t.loadStarted=-1L;t.showingHome=false;t.navigationGeneration++;
      android.view.ViewParent parent=w.getParent();if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(w);
      w.animate().cancel();w.setDownloadListener(null);w.stopLoading();w.setWebChromeClient(null);w.setWebViewClient(null);w.removeAllViews();w.destroy();
@@ -983,6 +1005,20 @@ public class MainActivity extends Activity {
      });
      TextView linkNote=label("Работает только для введённых или вставленных адресов. Обычные переходы, перенаправления и известные подписанные ссылки не изменяются. Если адрес работает неправильно, отключите очистку.",12,muted);
      linkNote.setPadding(dp(6),dp(8),dp(6),dp(6));l.addView(linkNote);
+     LinearLayout fingerprint=settingsGroup(l,"Цифровой отпечаток");
+     boolean supported=supportsFingerprint();
+     if(supported){
+         settingsToggle(fingerprint,"shield","Ограничить цифровой отпечаток","Ограничить подробные идентификаторы GPU и список медиоустройств",antiFingerprint,on->{
+             antiFingerprint=on;prefs.edit().putBoolean("privacy_anti_fingerprint",on).apply();
+             fingerprintUnavailable=false;
+             for(Tab tab:pages)configureFingerprint(tab);
+             Toast.makeText(this,fingerprintUnavailable?"Не удалось применить защиту в одной или нескольких вкладках":"Изменение применяется при следующей загрузке страницы",Toast.LENGTH_LONG).show();
+         });
+         if(fingerprintUnavailable)shieldCheck(fingerprint,"shield","Состояние","Не удалось подключить защиту во всех вкладках","i",muted);
+         settingsLink(fingerprint,"refresh","Перезагрузить текущую страницу","Применить выбранный режим",()->{d.dismiss();if(current!=null&&active!=null&&secureUrl(current.url)){current.navigationTiming.reset();active.reload();}});
+     }else shieldCheck(fingerprint,"shield","Защита недоступна","Обновите Android System WebView","i",muted);
+     TextView fpNote=label("Экспериментальная защита: не изменяет User-Agent и не скрывает IP. Ограничивает отдельные JavaScript API, но не обеспечивает анонимность. Может быть обнаружена сайтами или нарушить их работу. Изменения действуют после новой загрузки документа.",12,muted);
+     fpNote.setPadding(dp(6),dp(8),dp(6),dp(6));l.addView(fpNote);
      LinearLayout permissions=settingsGroup(l,"Разрешения");
      settingsLink(permissions,"shield","Разрешения сайтов","Камера, микрофон, геолокация и выбор файлов",()->{d.dismiss();sitePermissionsSettings();});
      LinearLayout data=settingsGroup(l,"Локальные данные");

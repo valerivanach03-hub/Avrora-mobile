@@ -326,6 +326,23 @@ public class ShieldSmokeTest {
         expect("• Новая функция".equals(ReleaseNotes.description("• Новая функция")),true,"preserve reconstructed history");
         expect("".equals(ReleaseNotes.description(null)),true,"missing description");
         expect("Что нового в браузере".equals(ReleaseNotes.description("Что нового в браузере")),true,"preserve ordinary text");
+        DownloadRate meter=new DownloadRate();
+        expect(meter.sample(0,1000)==0,true,"initial download rate unknown");
+        expect(meter.sample(1000,2000)==1000,true,"transfer bytes per second");
+        expect(meter.sample(3000,3000)==1350,true,"smooth changing throughput");
+        expect(meter.sample(3000,4000)==0,true,"stall clears speed");
+        expect(meter.sample(4000,5000)==1000,true,"resume measures fresh speed");
+        expect(meter.sample(200,6000)==0,true,"restarted download clears sample");
+        expect(meter.sample(1000,17000)==0,true,"long sample gap discarded");
+        expect(meter.sample(2000,16000)==0,true,"clock discontinuity discarded");
+        meter.reset();
+        expect(meter.sample(2000,18000)==0,true,"panel reopen resets rate");
+        expect(DownloadRate.remainingSeconds(200,1000,300)==3,true,"ETA rounded up");
+        expect(DownloadRate.remainingSeconds(200,-1,300)==-1,true,"unknown total hides ETA");
+        expect(DownloadRate.remainingSeconds(200,1000,0)==-1,true,"no speed hides ETA");
+        expect(DownloadRate.remainingSeconds(1000,1000,300)==-1,true,"finished transfer hides ETA");
+        expect(DownloadRate.remainingSeconds(0,Long.MAX_VALUE,1)==Long.MAX_VALUE,true,"large ETA avoids overflow");
+        expect("2 мин 5 с".equals(DownloadRate.duration(125)),true,"format ETA");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

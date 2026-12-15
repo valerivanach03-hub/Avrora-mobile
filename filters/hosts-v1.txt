@@ -1,0 +1,3 @@
+sha256 b81e7af2affc13d9344a100ce5e0917dc6559265dec7689e29e1298c58602ac4
+analytics.twitter.com
+static.ads-twitter.com

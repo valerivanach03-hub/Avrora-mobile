@@ -42,6 +42,7 @@ final class AvroraUpdater {
         long currentCode=0;try{currentCode=installedCode();}catch(Exception ignored){}l.addView(versionBlock("Установлена версия",installedName(),"Сборка "+currentCode,false),new LinearLayout.LayoutParams(-1,-2));gap(l,10);
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->{a.prefs.edit().putBoolean("auto_update",on).apply();if(!on)retryHandler.removeCallbacks(retryStartup);});l.addView(auto);
+        a.action(l,"Что нового в установленной версии",()->{d.dismiss();showInstalledNotes();});
         a.action(l,"Проверить обновления",()->{d.dismiss();check(true);});
         a.action(l,"Закрыть",d::dismiss);d.show();d.getWindow().setLayout(-1,-2);
     }
@@ -56,7 +57,7 @@ final class AvroraUpdater {
         if(!startupCheckRequired()&&last>0&&now>=last&&now-last<INTERVAL)return;
         check(false);
     }
-    static final class Release {long code,size;String name,url,digest;}
+    static final class Release {long code,size;String name,url,digest,notes;}
     void check(boolean manual){
         if(closed)return;
         if(busy||prompt){if(manual)toast("Проверка уже выполняется");return;}
@@ -111,7 +112,7 @@ final class AvroraUpdater {
         for(int i=0;i<assets.length();i++){JSONObject item=assets.getJSONObject(i);String name=item.optString("name");if(!name.matches("Avrora-Mobile-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk"))continue;
             String url=item.optString("browser_download_url"),expected="https://github.com/"+REPO+"/releases/download/"+tag+"/"+name;if(!url.equals(expected))continue;
             long size=item.optLong("size");String digest=item.optString("digest","");if(size<=0||size>LIMIT||!digest.matches("sha256:[a-fA-F0-9]{64}"))throw new IOException("Invalid asset metadata");
-            Release r=new Release();r.code=next;r.size=size;r.name=name.substring("Avrora-Mobile-".length(),name.length()-4);r.url=url;r.digest=digest.substring(7).toLowerCase(Locale.US);return r;}
+            Release r=new Release();r.code=next;r.size=size;r.name=name.substring("Avrora-Mobile-".length(),name.length()-4);r.url=url;r.digest=digest.substring(7).toLowerCase(Locale.US);r.notes=ReleaseNotes.plain(root.isNull("body")?"":root.optString("body",""));return r;}
         throw new IOException("Missing APK");
     }
     String sizeText(long bytes){return bytes>=1048576?String.format(Locale.getDefault(),"%.1f МБ",bytes/1048576.0):String.format(Locale.getDefault(),"%d КБ",Math.max(1,Math.round(bytes/1024.0)));}
@@ -134,6 +135,28 @@ final class AvroraUpdater {
         LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setGravity(Gravity.CENTER);block.setPadding(a.dp(6),a.dp(10),a.dp(6),a.dp(10));block.setBackground(surface(next?(a.amoled()?0xff10282a:0xff183c40):a.bg,14,next?0x8055d6d5:a.line));
         block.addView(centered(caption,11,a.muted));gap(block,4);TextView value=centered(version,19,next?a.teal:a.fg);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(value);gap(block,3);block.addView(centered(build,11,a.muted));return block;
     }
+    private String installedNotes(){
+        try(InputStream in=a.getAssets().open("release_notes.txt");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[2048];int n;while((n=in.read(buf))!=-1){if(out.size()+n>32768)return "";out.write(buf,0,n);}
+            return ReleaseNotes.plain(out.toString("UTF-8"));
+        }catch(IOException e){return "";}
+    }
+    private void notesBlock(LinearLayout l,String notes){
+        LinearLayout block=new LinearLayout(a);block.setOrientation(1);block.setPadding(a.dp(12),a.dp(12),a.dp(12),a.dp(12));
+        block.setBackground(surface(a.bg,14,a.line));
+        TextView heading=a.label("Что нового",16,a.teal);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);block.addView(heading);
+        gap(block,8);
+        TextView body=a.label(notes==null||notes.isEmpty()?"Описание для этой версии не опубликовано.":notes,14,a.fg);
+        body.setAutoLinkMask(0);body.setLinksClickable(false);body.setLineSpacing(a.dp(3),1f);block.addView(body,new LinearLayout.LayoutParams(-1,-2));
+        l.addView(block,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
+    }
+    private void showInstalledNotes(){
+        if(!visible()||busy||prompt)return;
+        prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Что нового в AVRORA");
+        l.addView(centered("Версия "+installedName(),15,a.teal));gap(l,12);
+        notesBlock(l,installedNotes());
+        l.addView(updateButton("Готово",true,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(48)));showPanel(d);
+    }
     void offer(Release r){
         if(!visible()||busy||prompt)return;prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Доступно обновление");
         long oldCode=0;try{oldCode=installedCode();}catch(Exception ignored){}
@@ -141,7 +164,8 @@ final class AvroraUpdater {
         versions.addView(versionBlock("Текущая",installedName(),"Сборка "+oldCode,false),new LinearLayout.LayoutParams(0,-2,1));
         versions.addView(centered("→",22,a.teal),new LinearLayout.LayoutParams(a.dp(32),-2));
         versions.addView(versionBlock("Новая",r.name,"Сборка "+r.code,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(versions,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
-        l.addView(centered("Размер обновления · "+sizeText(r.size),13,a.muted));gap(l,8);
+        l.addView(centered("Размер обновления · "+sizeText(r.size),13,a.muted));gap(l,12);
+        notesBlock(l,r.notes);
         l.addView(centered("Настройки, вкладки и обои сохранятся. Подпись APK будет проверена перед установкой.",13,a.fg));gap(l,16);
         l.addView(updateButton("Скачать и установить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);
         l.addView(updateButton("Позже",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);

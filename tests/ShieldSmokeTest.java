@@ -257,6 +257,17 @@ public class ShieldSmokeTest {
         siteRules=SiteProtection.changed(siteRules,"example.org",SiteProtection.POPUPS,true);
         expect(siteRules.isEmpty(),true,"no redundant default entries");
         expect(SiteProtection.decode(new java.util.HashSet<>(java.util.Arrays.asList("9:example.org","x:example.org","1:","invalid"))).isEmpty(),true,"ignore malformed preferences");
+        int autoMask=AutoCleanPolicy.changed(0,AutoCleanPolicy.JOURNAL,true);
+        expect(AutoCleanPolicy.effective(false,autoMask)==0,true,"auto clean master switch defaults off");
+        expect(AutoCleanPolicy.effective(true,0)==0,true,"no implicit cleanup");
+        expect(AutoCleanPolicy.selected(autoMask,AutoCleanPolicy.JOURNAL),true,"journal selected");
+        expect(AutoCleanPolicy.selected(autoMask,AutoCleanPolicy.COOKIES),false,"cookies not implicitly selected");
+        autoMask=AutoCleanPolicy.changed(autoMask,AutoCleanPolicy.CACHE,true);
+        expect(AutoCleanPolicy.selected(autoMask,AutoCleanPolicy.JOURNAL)&&AutoCleanPolicy.selected(autoMask,AutoCleanPolicy.CACHE),true,"independent categories");
+        autoMask=AutoCleanPolicy.changed(autoMask,AutoCleanPolicy.JOURNAL,false);
+        expect(autoMask==AutoCleanPolicy.CACHE,true,"disable one category");
+        expect(AutoCleanPolicy.sanitize(255)==AutoCleanPolicy.ALL,true,"unknown bits ignored");
+        expect(AutoCleanPolicy.changed(autoMask,128,true)==autoMask,true,"unknown category ignored");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

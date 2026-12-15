@@ -1,0 +1,40 @@
+name: Fast AVRORA compile check
+
+on:
+  push:
+    branches: [download-next, performance-next, shield-next, privacy-next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avrora-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compile-check]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: false
+      - name: Compile release without signing or publishing
+        run: |
+          set -euo pipefail
+          START=$SECONDS
+          gradle --no-daemon --build-cache assembleRelease
+          echo "Unsigned Gradle compile: $((SECONDS - START)) seconds"
+          printf '\n### Fast compile check\n\n- Release compilation: %s seconds\n- No signing, emulator or publication.\n' "$((SECONDS - START))" >> "$GITHUB_STEP_SUMMARY"
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk

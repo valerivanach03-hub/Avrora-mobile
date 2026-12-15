@@ -1,0 +1,129 @@
+package com.avrora.mobile;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import androidx.webkit.*;
+import java.util.*;
+import java.io.*;
+
+/** Single private window with its own disposable WebView profile. */
+public final class PrivateActivity extends Activity {
+    private static final String PREFIX="avrora-private-";
+    private static String liveProfile;
+    private String profile;
+    private WebView web;
+    private EditText address;
+    private boolean closing;
+    private int bg,panel,fg;
+    static boolean supported(){
+        try{return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);}
+        catch(RuntimeException|LinkageError e){return false;}
+    }
+    // Called on the UI thread, never remove the normal profile.
+    static void sweep(){
+        if(!supported())return;
+        try{
+            ProfileStore store=ProfileStore.getInstance();
+            for(String name:new ArrayList<>(store.getAllProfileNames())){
+                if(name.startsWith(PREFIX)&&!name.equals(liveProfile)){
+                    try{store.deleteProfile(name);}catch(RuntimeException ignored){}
+                }
+            }
+        }catch(RuntimeException|LinkageError ignored){}
+    }
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private Button button(String text,Runnable action){
+        Button b=new Button(this);b.setText(text);b.setTextColor(fg);b.setAllCaps(false);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setOnClickListener(v->action.run());
+        GradientDrawable shape=new GradientDrawable();shape.setColor(panel);shape.setCornerRadius(dp(12));b.setBackground(shape);return b;
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if(!supported()||liveProfile!=null){Toast.makeText(this,"Изолированный профиль недоступен",Toast.LENGTH_LONG).show();finish();return;}
+        sweep();
+        android.content.SharedPreferences prefs=getSharedPreferences("avrora",0);
+        bg=prefs.getInt("theme",0)==2?Color.BLACK:0xff0e131b;panel=bg==Color.BLACK?0xff080d0f:0xff14212b;fg=0xffe4edef;
+        getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
+        profile=PREFIX+UUID.randomUUID();liveProfile=profile;
+        try{
+            web=new WebView(this);
+            WebViewCompat.setProfile(web,profile);
+            Profile isolated=WebViewCompat.getProfile(web);
+            isolated.getCookieManager().setAcceptCookie(prefs.getBoolean("privacy_accept_cookies",true));
+            isolated.getCookieManager().setAcceptThirdPartyCookies(web,false);
+            WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+            s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
+            s.setGeolocationEnabled(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            if(android.os.Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);
+            if(prefs.getBoolean("privacy_anti_fingerprint",false)&&WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
+                try(InputStream in=getAssets().open("privacy_fingerprint.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                    WebViewCompat.addDocumentStartJavaScript(web,out.toString("UTF-8"),Collections.singleton("*"));
+                }
+            }
+            final boolean filter=prefs.getBoolean("shield",true);
+            web.setWebViewClient(new WebViewClient(){
+                @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !BrowserSecurity.validHttps(r.getUrl().toString());}
+                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return !BrowserSecurity.validHttps(url);}
+                @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
+                @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                    if(!r.isForMainFrame()&&filter&&ShieldRules.blockedRequest(r.getUrl().getHost(),r.getUrl().getPath()))
+                        return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+                    return null;
+                }
+                @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(!closing&&BrowserSecurity.validHttps(u))address.setText(u);}
+                @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){finish();return true;}
+            });
+            web.setWebChromeClient(new WebChromeClient(){
+                @Override public void onPermissionRequest(PermissionRequest r){r.deny();}
+                @Override public void onGeolocationPermissionsShowPrompt(String o,GeolocationPermissions.Callback c){c.invoke(o,false,false);}
+                @Override public boolean onShowFileChooser(WebView v,ValueCallback<android.net.Uri[]> c,FileChooserParams p){c.onReceiveValue(null);return true;}
+            });
+            web.setDownloadListener((u,a,d,m,l)->Toast.makeText(this,"Загрузки в приватном окне отключены",Toast.LENGTH_SHORT).show());
+            LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);root.setSaveEnabled(false);
+            TextView title=new TextView(this);title.setText("AVRORA · Приватное окно");title.setTextColor(0xff55d6d5);title.setTextSize(17);title.setPadding(dp(12),dp(10),dp(12),dp(6));root.addView(title);
+            LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(6),0,dp(6),dp(6));
+            bar.addView(button("‹",()->{if(web!=null&&web.canGoBack())web.goBack();else finish();}),new LinearLayout.LayoutParams(dp(42),dp(46)));
+            address=new EditText(this);address.setSingleLine(true);address.setTextColor(fg);address.setHintTextColor(0xffa0b5bf);address.setHint("Поиск или HTTPS-адрес");
+            address.setSaveEnabled(false);address.setSaveFromParentEnabled(false);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            address.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            address.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_GO||(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_UP)){go();return true;}return false;});
+            bar.addView(address,new LinearLayout.LayoutParams(0,dp(46),1));bar.addView(button("→",this::go),new LinearLayout.LayoutParams(dp(42),dp(46)));bar.addView(button("×",this::finish),new LinearLayout.LayoutParams(dp(42),dp(46)));
+            root.addView(bar);web.setSaveEnabled(false);web.setSaveFromParentEnabled(false);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+            web.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#0e131b;color:#e4edef;font:16px sans-serif;padding:24px'><h2 style='color:#55d6d5'>Приватное окно</h2><p>Отдельные cookies и данные сайтов. История не добавляется в обычный браузер.</p><p>Сайты и сеть по-прежнему могут видеть вашу активность. Профиль удаляется при закрытии, а оставшиеся данные проверяются при следующем запуске.</p></body></html>","text/html","UTF-8",null);
+        }catch(Exception|LinkageError e){Toast.makeText(this,"Не удалось создать приватный профиль",Toast.LENGTH_LONG).show();finish();}
+    }
+    private void go(){
+        if(closing||web==null)return;
+        String t=address.getText().toString().trim();if(t.isEmpty())return;
+        String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
+        if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
+        if(getSharedPreferences("avrora",0).getBoolean("privacy_clean_links",false))u=LinkPrivacy.clean(u);
+        web.loadUrl(u);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
+    }
+    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else finish();}
+    @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override protected void onStop(){super.onStop();finish();}
+    @Override protected void onDestroy(){
+        closing=true;
+        if(web!=null){
+            try{web.stopLoading();web.setWebChromeClient(null);web.setWebViewClient(null);if(web.getParent() instanceof ViewGroup)((ViewGroup)web.getParent()).removeView(web);web.destroy();}
+            catch(RuntimeException ignored){}web=null;
+        }
+        if(profile!=null&&profile.equals(liveProfile)){
+            liveProfile=null;
+            try{ProfileStore.getInstance().deleteProfile(profile);}
+            catch(RuntimeException|LinkageError e){Toast.makeText(this,"Удаление профиля будет повторено при следующем запуске",Toast.LENGTH_LONG).show();}
+        }
+        super.onDestroy();
+    }
+}

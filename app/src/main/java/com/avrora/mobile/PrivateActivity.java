@@ -15,6 +15,10 @@ import java.io.*;
 public final class PrivateActivity extends Activity {
     private static final String PREFIX="avrora-private-";
     private static String liveProfile;
+    // Loaded profiles may be undeletable until the next process start.
+    // Avoid repeatedly attempting deletion during the same process lifetime.
+    private static final Set<String> deferredProfiles=new HashSet<>();
+    private static boolean swept;
     private static boolean ownedProfile(String name){
         if(name==null||!name.startsWith(PREFIX))return false;
         String suffix=name.substring(PREFIX.length());
@@ -23,6 +27,9 @@ public final class PrivateActivity extends Activity {
     }
     private String profile;
     private WebView web;
+    private CookieManager privateCookies;
+    private WebStorage privateStorage;
+    private boolean cleanLinks;
     private EditText address;
     private boolean closing;
     private int bg,panel,fg;
@@ -32,14 +39,15 @@ public final class PrivateActivity extends Activity {
     }
     // Called on the UI thread, never remove the normal profile.
     static void sweep(){
-        if(!supported())return;
+        if(swept||!supported())return;
         try{
             ProfileStore store=ProfileStore.getInstance();
             for(String name:new ArrayList<>(store.getAllProfileNames())){
-                if(ownedProfile(name)&&!name.equals(liveProfile)){
-                    try{store.deleteProfile(name);}catch(RuntimeException ignored){}
+                if(ownedProfile(name)&&!name.equals(liveProfile)&&!deferredProfiles.contains(name)){
+                    try{store.deleteProfile(name);}catch(RuntimeException ignored){deferredProfiles.add(name);}
                 }
             }
+            swept=true;
         }catch(RuntimeException|LinkageError ignored){}
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -54,6 +62,7 @@ public final class PrivateActivity extends Activity {
         if(!supported()||liveProfile!=null){Toast.makeText(this,"Изолированный профиль недоступен",Toast.LENGTH_LONG).show();finish();return;}
         sweep();
         android.content.SharedPreferences prefs=getSharedPreferences("avrora",0);
+        cleanLinks=prefs.getBoolean("privacy_clean_links",false);
         bg=prefs.getInt("theme",0)==2?Color.BLACK:0xff0e131b;panel=bg==Color.BLACK?0xff080d0f:0xff14212b;fg=0xffe4edef;
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         profile=PREFIX+UUID.randomUUID();liveProfile=profile;
@@ -61,8 +70,10 @@ public final class PrivateActivity extends Activity {
             web=new WebView(this);
             WebViewCompat.setProfile(web,profile);
             Profile isolated=WebViewCompat.getProfile(web);
-            isolated.getCookieManager().setAcceptCookie(prefs.getBoolean("privacy_accept_cookies",true));
-            isolated.getCookieManager().setAcceptThirdPartyCookies(web,false);
+            privateCookies=isolated.getCookieManager();
+            privateStorage=isolated.getWebStorage();
+            privateCookies.setAcceptCookie(prefs.getBoolean("privacy_accept_cookies",true));
+            privateCookies.setAcceptThirdPartyCookies(web,false);
             WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
             s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
             s.setGeolocationEnabled(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -115,7 +126,7 @@ public final class PrivateActivity extends Activity {
         String t=address.getText().toString().trim();if(t.isEmpty())return;
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
-        if(getSharedPreferences("avrora",0).getBoolean("privacy_clean_links",false))u=LinkPrivacy.clean(u);
+        if(cleanLinks)u=LinkPrivacy.clean(u);
         web.loadUrl(u);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else finish();}
@@ -130,8 +141,18 @@ public final class PrivateActivity extends Activity {
         }
         if(profile!=null&&profile.equals(liveProfile)){
             liveProfile=null;
+            // Do not touch CookieManager.getInstance() or WebStorage.getInstance():
+            // these belong to the normal browser. Stop private pages first.
+            if(privateStorage!=null)try{privateStorage.deleteAllData();}catch(RuntimeException ignored){}
+            if(privateCookies!=null){
+                CookieManager cookies=privateCookies;
+                try{cookies.removeAllCookies(removed->{
+                    new Thread(()->{try{cookies.flush();}catch(RuntimeException ignored){}},"avrora-private-cookie-flush").start();
+                });}catch(RuntimeException ignored){}
+            }
+            privateStorage=null;privateCookies=null;
             try{ProfileStore.getInstance().deleteProfile(profile);}
-            catch(RuntimeException|LinkageError e){Toast.makeText(this,"Удаление профиля будет повторено при следующем запуске",Toast.LENGTH_LONG).show();}
+            catch(RuntimeException|LinkageError e){deferredProfiles.add(profile);Toast.makeText(this,"Удаление профиля будет повторено при следующем запуске",Toast.LENGTH_LONG).show();}
         }
         super.onDestroy();
     }

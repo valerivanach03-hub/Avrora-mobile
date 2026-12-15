@@ -322,6 +322,10 @@ public class ShieldSmokeTest {
         expect(DownloadStatus.percent(9,-1)==0,true,"unknown length");
         expect(DownloadStatus.percent(Long.MAX_VALUE,Long.MAX_VALUE)==100,true,"large download complete");
         expect(DownloadStatus.percent(20,10)==100,true,"download percentage bounded");
+        expect("• Новая функция".equals(ReleaseNotes.description("Avrora Mobile 1.0.16 — Privacy 1.0\n\nЧто нового\n\n• Новая функция")),true,"remove duplicate changelog title");
+        expect("• Новая функция".equals(ReleaseNotes.description("• Новая функция")),true,"preserve reconstructed history");
+        expect("".equals(ReleaseNotes.description(null)),true,"missing description");
+        expect("Что нового в браузере".equals(ReleaseNotes.description("Что нового в браузере")),true,"preserve ordinary text");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

@@ -22,6 +22,7 @@ final class DownloadPanel {
     private LinearLayout list;
     private TextView summary;
     private String lastSnapshot=null;
+    private final Map<Long,DownloadRate> rates=new HashMap<>();
     private boolean querying;
     private int generation;
     private final Runnable tick=()->refresh();
@@ -70,10 +71,10 @@ final class DownloadPanel {
         }catch(Exception e){toast("Не удалось начать загрузку. Проверьте свободное место и доступность службы Android.");}
     }
     static final class Entry {
-        long id,bytes,total;int status,reason;String title;
+        long id,bytes,total,sampledAt,rate,eta=-1;int status,reason;String title;
         boolean active(){return status==DownloadManager.STATUS_PENDING||status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PAUSED;}
         boolean complete(){return status==DownloadManager.STATUS_SUCCESSFUL;}
-        String signature(){return id+":"+status+":"+bytes+":"+total+":"+reason+":"+title;}
+        String signature(){return id+":"+status+":"+bytes+":"+total+":"+reason+":"+title+":"+rate+":"+eta;}
     }
     private ArrayList<Entry> entries(){
         ArrayList<Entry> data=new ArrayList<>();
@@ -81,7 +82,8 @@ final class DownloadPanel {
         try(Cursor c=manager.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_PENDING|DownloadManager.STATUS_RUNNING|DownloadManager.STATUS_PAUSED|DownloadManager.STATUS_SUCCESSFUL|DownloadManager.STATUS_FAILED))){
             if(c==null)throw new IllegalStateException("Download query unavailable");
             int id=c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID),title=c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE),status=c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS),reason=c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON),bytes=c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),total=c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
-            while(c.moveToNext()){Entry e=new Entry();e.id=c.getLong(id);e.title=c.getString(title);e.status=c.getInt(status);e.reason=c.getInt(reason);e.bytes=c.getLong(bytes);e.total=c.getLong(total);data.add(e);}
+            long sampledAt=SystemClock.elapsedRealtime();
+            while(c.moveToNext()){Entry e=new Entry();e.sampledAt=sampledAt;e.id=c.getLong(id);e.title=c.getString(title);e.status=c.getInt(status);e.reason=c.getInt(reason);e.bytes=c.getLong(bytes);e.total=c.getLong(total);data.add(e);}
         }
         data.sort((x,y)->Long.compare(y.id,x.id));return data;
     }
@@ -92,7 +94,7 @@ final class DownloadPanel {
         summary=a.label("Получаем список файлов…",13,a.muted);summary.setPadding(0,a.dp(2),0,a.dp(12));outer.addView(summary);
         list=new LinearLayout(a);list.setOrientation(1);outer.addView(list,new LinearLayout.LayoutParams(-1,-2));
         a.action(outer,"Закрыть",d::dismiss);
-        d.setOnDismissListener(x->{if(dialog==d){dialog=null;list=null;summary=null;generation++;handler.removeCallbacks(tick);}});
+        d.setOnDismissListener(x->{if(dialog==d){dialog=null;list=null;summary=null;rates.clear();generation++;handler.removeCallbacks(tick);}});
         d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
         refresh();
     }
@@ -104,7 +106,7 @@ final class DownloadPanel {
             ArrayList<Entry> data=null;try{data=entries();}catch(Exception ignored){}
             final ArrayList<Entry> snapshot=data;
             handler.post(()->{querying=false;if(gen!=generation){if(dialog!=null&&dialog.isShowing()&&alive())refresh();return;}if(dialog==null||!dialog.isShowing()||!alive())return;
-                if(snapshot==null){lastSnapshot=null;summary.setText("Не удалось получить список загрузок · повторяем проверку");}
+                if(snapshot==null){rates.clear();lastSnapshot=null;summary.setText("Не удалось получить список загрузок · повторяем проверку");}
                 else render(snapshot);
                 handler.postDelayed(tick,1000);
             });
@@ -123,7 +125,19 @@ final class DownloadPanel {
     private GradientDrawable border(int color,int radius,int stroke){GradientDrawable b=a.rounded(color,radius);b.setStroke(a.dp(1),stroke);return b;}
     private void render(ArrayList<Entry> data){
         if(list==null)return;StringBuilder signature=new StringBuilder();int running=0,done=0,failed=0;
-        for(Entry e:data){signature.append(e.signature()).append('\n');if(e.active())running++;if(e.complete())done++;if(e.status==DownloadManager.STATUS_FAILED)failed++;}
+        Set<Long> liveRates=new HashSet<>();
+        for(Entry e:data){
+            if(e.status==DownloadManager.STATUS_RUNNING){
+                liveRates.add(e.id);
+                DownloadRate meter=rates.get(e.id);
+                if(meter==null){meter=new DownloadRate();rates.put(e.id,meter);}
+                e.rate=meter.sample(e.bytes,e.sampledAt);
+                e.eta=DownloadRate.remainingSeconds(e.bytes,e.total,e.rate);
+            }
+            signature.append(e.signature()).append('\n');
+            if(e.active())running++;if(e.complete())done++;if(e.status==DownloadManager.STATUS_FAILED)failed++;
+        }
+        rates.keySet().retainAll(liveRates);
         if(signature.toString().equals(lastSnapshot))return;lastSnapshot=signature.toString();
         summary.setText("Активных: "+running+"  ·  Готовых: "+done+"  ·  Ошибок: "+failed+"  ·  Всего: "+data.size());
         list.removeAllViews();
@@ -144,6 +158,11 @@ final class DownloadPanel {
             int pct=DownloadStatus.percent(e.bytes,e.total);bar.setIndeterminate(e.total<=0);if(e.total>0)bar.setProgress(pct);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,a.dp(6));bp.topMargin=a.dp(10);card.addView(bar,bp);
             TextView amount=a.label(size(e.bytes)+(e.total>0?" / "+size(e.total)+" · "+pct+"%":""),12,a.muted);amount.setPadding(0,a.dp(6),0,0);card.addView(amount);
+            if(e.status==DownloadManager.STATUS_RUNNING){
+                String speed=e.rate>0?size(e.rate)+"/с":"Скорость уточняется";
+                String eta=e.eta>=0?" · ≈ "+DownloadRate.duration(e.eta):"";
+                TextView timing=a.label(speed+eta,12,a.teal);timing.setPadding(0,a.dp(4),0,0);card.addView(timing);
+            }
         }else if(e.complete()){
             Button open=a.button("Открыть файл · "+size(e.total>=0?e.total:e.bytes),()->open(e));open.setTextSize(14);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,a.dp(42));op.topMargin=a.dp(8);card.addView(open,op);
         }
@@ -160,5 +179,5 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
-    void close(){if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+    void close(){if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

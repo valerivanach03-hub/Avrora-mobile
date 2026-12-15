@@ -1,7 +1,7 @@
 package com.avrora.mobile;
 import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.net.Uri; import android.view.*; import android.view.inputmethod.*; import android.webkit.*; import android.widget.*; import java.util.*; import java.io.*;
 public class MainActivity extends Activity {
- int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
+ int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true,autoCleanEnabled,exitCleaning; private int autoCleanMask; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
  private static final class PageFilter {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(accentText());b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+ public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
      boolean keyboard=false,barsVisible=false;
      if(Build.VERSION.SDK_INT>=30){
          int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
@@ -971,7 +971,39 @@ public class MainActivity extends Activity {
      note.setPadding(dp(6),dp(10),dp(6),dp(8));l.addView(note);
      LinearLayout data=settingsGroup(l,"Локальные данные");
      settingsLink(data,"trash","Очистить данные","Управление кэшем и данными сайтов",()->{d.dismiss();clearDataMenu(this::privacySettings);});
+     settingsLink(data,"trash","Автоочистка при выходе",autoCleanEnabled?"Включена · выбранных категорий: "+Integer.bitCount(autoCleanMask):"Выключена",()->{d.dismiss();autoCleanSettings();});
      action(l,"Готово",d::dismiss);d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+ }
+ private void autoCleanSettings(){
+     Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Автоочистка",this::privacySettings);
+     LinearLayout group=settingsGroup(l,"При подтверждённом выходе");
+     settingsToggle(group,"trash","Автоочистка", "Только при выходе через AVRORA, не при сворачивании",autoCleanEnabled,on->{
+         autoCleanEnabled=on;prefs.edit().putBoolean("privacy_auto_clean",on).apply();
+     });
+     int[] bits={AutoCleanPolicy.JOURNAL,AutoCleanPolicy.CACHE,AutoCleanPolicy.COOKIES,AutoCleanPolicy.STORAGE,AutoCleanPolicy.BACK};
+     String[] names={"Журнал посещений","Кэш страниц","Cookies","Хранилища сайтов","История переходов вкладок"};
+     String[] descriptions={"Удалить список посещений","Удалить временные ресурсы","Возможен выход из аккаунтов","Запросить очистку WebStorage","Удалить переходы назад"};
+     for(int i=0;i<bits.length;i++){
+         final int feature=bits[i];
+         settingsToggle(group,"trash",names[i],descriptions[i],AutoCleanPolicy.selected(autoCleanMask,feature),on->{
+             autoCleanMask=AutoCleanPolicy.changed(autoCleanMask,feature,on);
+             prefs.edit().putInt("privacy_auto_mask",autoCleanMask).apply();
+         });
+     }
+     TextView note=label("Закладки, загрузки и адреса открытых вкладок сохраняются. При повторном открытии сайтов данные могут появиться снова. Принудительная остановка Android не запускает автоочистку.",13,muted);
+     note.setPadding(dp(6),dp(10),dp(6),dp(8));l.addView(note);
+     action(l,"Готово",()->{d.dismiss();privacySettings();});d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-2);
+ }
+ String exitPrivacyNote(){
+     int mask=AutoCleanPolicy.effective(autoCleanEnabled,autoCleanMask);
+     if(mask==0)return "";
+     ArrayList<String> names=new ArrayList<>();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.JOURNAL))names.add("журнал посещений");
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.CACHE))names.add("кэш");
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.COOKIES))names.add("cookies");
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.STORAGE))names.add("WebStorage");
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))names.add("история переходов");
+     return "\n\nАвтоочистка: "+android.text.TextUtils.join(", ",names)+".";
  }
  private void clearTabNavigationHistory(){
      for(Tab t:pages){
@@ -1457,9 +1489,48 @@ public class MainActivity extends Activity {
      if(current!=null&&!current.url.isEmpty()){home();return;}
      confirmExit();
  }
+ private void exitWithPrivacy(){
+     if(exitCleaning||destroying||isFinishing())return;
+     if(cleanerBusy){Toast.makeText(this,"Дождитесь завершения очистки",Toast.LENGTH_SHORT).show();return;}
+     int mask=AutoCleanPolicy.effective(autoCleanEnabled,autoCleanMask);
+     if(mask==0){saveSession();finishAndRemoveTask();return;}
+     exitCleaning=true;
+     // Persist the session before destroying WebViews, preventing live pages
+     // from immediately recreating cookies or storage during cleanup.
+     for(Tab t:pages)if(t.web!=null)t.web.stopLoading();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.JOURNAL))clearHistoryJournal();
+     boolean cacheOk=!AutoCleanPolicy.selected(mask,AutoCleanPolicy.CACHE)||clearResourceCache();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))clearTabNavigationHistory();
+     syncWebTimers(false);saveSession();
+     for(Tab t:pages)release(t);
+     active=null;previews.evictAll();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.STORAGE))WebStorage.getInstance().deleteAllData();
+     if(!cacheOk)Toast.makeText(this,"Кэш был недоступен",Toast.LENGTH_SHORT).show();
+     if(!AutoCleanPolicy.selected(mask,AutoCleanPolicy.COOKIES)){finishAndRemoveTask();return;}
+     // Block further browsing while the asynchronous cookie API completes.
+     android.app.AlertDialog progressDialog=new android.app.AlertDialog.Builder(this)
+         .setTitle("Автоочистка").setMessage("Удаление cookies перед выходом…").setCancelable(false).create();
+     progressDialog.show();
+     final boolean[] completed={false};
+     Runnable finish=()->{
+         if(completed[0])return;completed[0]=true;
+         if(progressDialog.isShowing())progressDialog.dismiss();
+         if(!destroying&&!isFinishing()&&!isDestroyed())finishAndRemoveTask();
+     };
+     Runnable timeout=()->{
+         if(completed[0])return;
+         Toast.makeText(this,"Завершение очистки cookies не подтверждено",Toast.LENGTH_LONG).show();
+         finish.run();
+     };
+     android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+     handler.postDelayed(timeout,10000L);
+     CookieManager.getInstance().removeAllCookies(removed->{
+         requestCookieFlush();handler.removeCallbacks(timeout);finish.run();
+     });
+ }
  void confirmExit(){
-     if(destroying||isFinishing()||(exitDialog!=null&&exitDialog.isShowing()))return;
-     Dialog d=ExitConfirm.create(this,()->{saveSession();finishAndRemoveTask();});
+     if(exitCleaning||destroying||isFinishing()||(exitDialog!=null&&exitDialog.isShowing()))return;
+     Dialog d=ExitConfirm.create(this,this::exitWithPrivacy);
      exitDialog=d;d.setOnDismissListener(x->{if(exitDialog==d)exitDialog=null;lastBackTime=SystemClock.elapsedRealtime();});ExitConfirm.show(this,d);
  }
  // Both the Android edge gesture and the legacy back button share browser navigation.

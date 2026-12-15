@@ -39,6 +39,20 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/adv"),true,"exact CDN ad directory");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/advancement/file.js"),false,"CDN segment boundary");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/ads-guide/file.js"),false,"CDN similar content path");
+        expect(ShieldRules.blockedRequest("analytics.tiktok.com","/i18n/pixel/events.js"),true,"TikTok pixel");
+        expect(ShieldRules.blockedRequest("analytics.tiktok.com","/i18n/pixel"),true,"TikTok pixel endpoint");
+        expect(ShieldRules.blockedRequest("analytics.tiktok.com","/i18n/pixel-help"),false,"TikTok pixel path boundary");
+        expect(ShieldRules.blockedRequest("www.tiktok.com","/i18n/pixel/events.js"),false,"TikTok main service");
+        expect(ShieldRules.blockedRequest("analytics.tiktok.com.example.org","/i18n/pixel/events.js"),false,"TikTok host boundary");
+        expect(ShieldRules.blockedRequest("px.ads.linkedin.com","/collect/"),true,"LinkedIn tracking pixel");
+        expect(ShieldRules.blockedRequest("px.ads.linkedin.com","/collective"),false,"LinkedIn path boundary");
+        expect(ShieldRules.blockedRequest("snap.licdn.com","/li.lms-analytics/insight.min.js"),true,"LinkedIn Insight Tag");
+        expect(ShieldRules.blockedRequest("snap.licdn.com","/assets/image.png"),false,"ordinary LinkedIn CDN content");
+        expect(ShieldRules.blockedRequest("www.linkedin.com","/login"),false,"LinkedIn login");
+        for(int i=0;i<100;i++){
+            expect(ShieldRules.blockedRequest("analytics.tiktok.com","/i18n/pixel/events.js"),true,"cached tracking path");
+            expect(ShieldRules.blockedRequest("analytics.tiktok.com","/other"),false,"cache retains host policy, not path result");
+        }
         expect(ShieldRules.blockedRequest("yandex.ru","/search/"),false,"search allowed");
         expect(ShieldRules.blockedRequest("yastatic.net","/s3/home/fonts/font.woff2"),false,"ordinary CDN allowed");
         expect(ShieldRules.blockedRequest("yandex.ru.example.org","/ads/system/context.js"),false,"domain boundary");

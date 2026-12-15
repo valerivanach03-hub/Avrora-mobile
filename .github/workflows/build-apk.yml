@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# Intermediate commits must not displace a queued release candidate.
+# Keep main releases serialized; only newer development candidates may supersede old ones.
 concurrency:
-  group: avrora-release-${{ github.ref }}
-  cancel-in-progress: false
+  group: avrora-release-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')) && 'candidate' || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')) }}
 
 jobs:
   checks:

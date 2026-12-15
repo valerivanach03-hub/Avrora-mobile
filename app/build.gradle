@@ -1,5 +1,16 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins { id 'com.android.application' }
-def ciVersionCode = Integer.parseInt(System.getenv('AVRORA_VERSION_CODE') ?: '7')
+def ciVersionCode = providers.environmentVariable('AVRORA_VERSION_CODE').orElse('7').map { Integer.parseInt(it) }.get()
 android {
     namespace 'com.avrora.mobile'
     compileSdk 35
@@ -8,7 +19,7 @@ android {
         minSdk 23
         targetSdk 35
         versionCode = ciVersionCode
-        versionName '1.0.16'
+        versionName '1.0.17'
     }
     buildTypes {
         release {
@@ -23,25 +34,47 @@ android {
     }
 }
 
- // Unpack bundled photo wallpapers into generated Android assets.
- def bundledWallpapers = file('src/main/wallpapers/Avrora-wallpapers.zip')
- def generatedWallpapers = layout.buildDirectory.dir('generated/avroraWallpapers')
- def unpackAvroraWallpapers = tasks.register('unpackAvroraWallpapers', Sync) {
-     from(zipTree(bundledWallpapers)) {
-         include 'wallpaper_1.jpg', 'wallpaper_2.jpg', 'wallpaper_3.jpg', 'wallpaper_4.jpg', 'wallpaper_5.jpg'
-     }
-     into(generatedWallpapers)
-     doLast {
-         (1..5).each { index ->
-             def image = new File(destinationDir, "wallpaper_${index}.jpg")
-             if (!image.isFile() || image.length() == 0) {
-                 throw new GradleException("Missing bundled wallpaper: ${image.name}")
-             }
-         }
-     }
- }
- android.sourceSets.main.assets.srcDir(generatedWallpapers)
- tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }
+// Cacheable resource extraction with explicit inputs and outputs, no Project access
+// during task execution (required by Gradle configuration cache).
+@CacheableTask
+abstract class UnpackAvroraWallpapers extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getArchive()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void unpack() {
+        File output = outputDirectory.get().asFile
+        java.nio.file.Files.createDirectories(output.toPath())
+        new java.util.zip.ZipFile(archive.get().asFile).withCloseable { zip ->
+            (1..5).each { index ->
+                String name = "wallpaper_${index}.jpg"
+                def entry = zip.getEntry(name)
+                if (entry == null || entry.isDirectory()) {
+                    throw new GradleException("Missing bundled wallpaper: ${name}")
+                }
+                File image = new File(output, name)
+                zip.getInputStream(entry).withCloseable { input ->
+                    java.nio.file.Files.copy(input, image.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+                if (image.length() == 0) {
+                    throw new GradleException("Empty bundled wallpaper: ${name}")
+                }
+            }
+        }
+    }
+}
+
+def unpackAvroraWallpapers = tasks.register('unpackAvroraWallpapers', UnpackAvroraWallpapers) {
+    archive.set(layout.projectDirectory.file('src/main/wallpapers/Avrora-wallpapers.zip'))
+    outputDirectory.set(layout.buildDirectory.dir('generated/avroraWallpapers'))
+}
+android.sourceSets.main.assets.srcDir(unpackAvroraWallpapers.flatMap { it.outputDirectory })
+tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }
 
 // Document-start privacy script; runtime feature check is mandatory.
 dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

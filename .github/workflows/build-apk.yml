@@ -2,21 +2,53 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
+# Intermediate commits must not displace a queued release candidate.
+# Keep main releases serialized; only newer development candidates may supersede old ones.
 concurrency:
-  group: avrora-release-${{ github.ref }}
-  cancel-in-progress: false
+  group: avrora-release-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')) && 'candidate' || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')) }}
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+  checks:
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Shield and HTTPS rules
+        run: |
+          mkdir -p "$RUNNER_TEMP/avrora-shield-test"
+          javac -d "$RUNNER_TEMP/avrora-shield-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java app/src/main/java/com/avrora/mobile/ReleaseNotes.java app/src/main/java/com/avrora/mobile/DownloadStatus.java app/src/main/java/com/avrora/mobile/DownloadRate.java tests/ShieldSmokeTest.java
+          java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
+      - name: Verify published supplemental filter over HTTPS
+        run: java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest download-filter
+      - name: Test fullscreen ad classifier
+        run: node tests/shield-overlay.test.js
+      - name: Test fingerprint privacy script
+        run: node tests/privacy-fingerprint.test.js
+      - name: Test multimedia blob retention
+        run: node tests/blob-capture.test.js
+      - name: Verify complete update history
+        run: python3 tests/check-release-history.py
+      - name: Test frame report parser and smoke script syntax
+        run: |
+          python3 tests/android-frame-report.py --self-test
+          python3 -m py_compile tests/android-tabs-smoke.py
+          bash -n tests/android-release-smoke.sh
+
+  build:
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    runs-on: ubuntu-24.04
     steps:
       - name: Require permanent signing key
         env:
@@ -37,23 +69,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Test Shield and HTTPS rules
-        run: |
-          mkdir -p "$RUNNER_TEMP/avrora-shield-test"
-          javac -d "$RUNNER_TEMP/avrora-shield-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java app/src/main/java/com/avrora/mobile/ReleaseNotes.java app/src/main/java/com/avrora/mobile/DownloadStatus.java app/src/main/java/com/avrora/mobile/DownloadRate.java tests/ShieldSmokeTest.java
-          java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
-      - name: Verify published supplemental filter over HTTPS
-        run: java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest download-filter
-      - name: Test fullscreen ad classifier
-        run: node tests/shield-overlay.test.js
-      - name: Test fingerprint privacy script
-        run: node tests/privacy-fingerprint.test.js
-      - name: Test multimedia blob retention
-        run: node tests/blob-capture.test.js
-      - name: Verify complete update history
-        run: python3 tests/check-release-history.py
-      - name: Test frame report parser
-        run: python3 tests/android-frame-report.py --self-test
       - name: Build release APK
         run: |
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
@@ -120,15 +135,55 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install and launch signed APK on Android 15
-        timeout-minutes: 30
+      - name: Identify clean emulator cache
+        id: avd-config
+        shell: bash
+        run: |
+          echo "key=avrora-clean-avd-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageVersion:-unknown}-35-google-apis-x86_64" >> "$GITHUB_OUTPUT"
+      - name: Restore clean Android 15 snapshot
+        id: avd-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
+      - name: Prepare pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load
           disable-animations: true
-          script: bash tests/android-release-smoke.sh
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            echo "Clean Android 15 snapshot prepared."
+      # Save before installing either APK; never cache test data or ADB keys.
+      - name: Save pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
+      - name: Install and launch signed APK on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          disable-animations: true
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            bash tests/android-release-smoke.sh
       - name: Upload Android smoke-test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -137,8 +192,20 @@ jobs:
           path: build-smoke/
           if-no-files-found: warn
           retention-days: 30
+
+  publish:
+    needs: [checks, build]
+    if: github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Avrora-Mobile-APK
+          path: .
       - name: Publish signed update to GitHub Releases
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

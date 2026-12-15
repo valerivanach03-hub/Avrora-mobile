@@ -232,6 +232,23 @@ public class ShieldSmokeTest {
         for(String invalid:new String[]{filterFile.replace("analytics","tracker"),filterFile.substring(0,filterFile.length()-1),"invalid"," ".repeat(65537)}){
             try{ShieldFilterList.parse(invalid);throw new AssertionError("invalid filter accepted");}catch(java.io.IOException expected){}
         }
+        java.util.Map<String,Integer> siteRules=java.util.Collections.emptyMap();
+        java.util.Set<String> noExceptions=java.util.Collections.emptySet();
+        siteRules=SiteProtection.changed(siteRules,"example.org",SiteProtection.NETWORK,false);
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"example.org",SiteProtection.NETWORK),false,"site network opt out");
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"example.org",SiteProtection.COSMETIC),true,"independent cosmetics");
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"other.example.org",SiteProtection.NETWORK),true,"exact host scope");
+        siteRules=SiteProtection.changed(siteRules,"example.org",SiteProtection.POPUPS,false);
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"example.org",SiteProtection.POPUPS),false,"site popup opt out");
+        expect(SiteProtection.decode(SiteProtection.encode(siteRules)).equals(siteRules),true,"persistent site rule round trip");
+        expect(SiteProtection.enabled(false,noExceptions,siteRules,"example.org",SiteProtection.COSMETIC),false,"global disable takes priority");
+        expect(SiteProtection.enabled(true,java.util.Collections.singleton("example.org"),siteRules,"example.org",SiteProtection.COSMETIC),false,"whole site exception takes priority");
+        siteRules=SiteProtection.changed(siteRules,"example.org",SiteProtection.NETWORK,true);
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"example.org",SiteProtection.NETWORK),true,"restore one feature");
+        expect(SiteProtection.enabled(true,noExceptions,siteRules,"example.org",SiteProtection.POPUPS),false,"retain other feature");
+        siteRules=SiteProtection.changed(siteRules,"example.org",SiteProtection.POPUPS,true);
+        expect(siteRules.isEmpty(),true,"no redundant default entries");
+        expect(SiteProtection.decode(new java.util.HashSet<>(java.util.Arrays.asList("9:example.org","x:example.org","1:","invalid"))).isEmpty(),true,"ignore malformed preferences");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

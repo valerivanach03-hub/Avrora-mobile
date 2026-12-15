@@ -133,6 +133,18 @@
     const domains=new Set((t.match(/(?:[a-z0-9][a-z0-9-]*\.)+(?:ru|рф|com|net|site|shop|pro|promo|org|online)\b/gi)||[]).map(x=>x.toLowerCase()));
     return domains.size>=2&&t.length<=4000;
   }
+  // Music pages may show a short, fixed advertising strip or card rather
+  // than the full-screen advertising grid. Require strong textual evidence.
+  const MUSIC_CONTROLS='video,audio,iframe,form,input,textarea,[contenteditable="true"],[role="slider"],[role="toolbar"],[role="listbox"],[role="menu"],nav,[role="navigation"]';
+  function musicBannerBox(text,rect,width,height,positioned,containsContent){
+    if(!positioned||containsContent||!rect||width<=0||height<=0)return false;
+    const w=Math.min(rect.right,width)-Math.max(rect.left,0);
+    const h=Math.min(rect.bottom,height)-Math.max(rect.top,0);
+    if(w<width*.60||h<32||h>height*.48)return false;
+    const t=String(text||"").trim();
+    if(!t||t.length>1200)return false;
+    return adText(t,false,false)||adGrid(t,false)&&/(?:^|\n)\s*(?:Подробнее|Узнать больше|Перейти на сайт)\s*(?:[↗→]?\s*)?(?:$|\n)/i.test(t);
+  }
   function promoCard(rect,width,height){
     if(!rect||width<=0||height<=0)return false;
     const w=Math.min(rect.right,width)-Math.max(rect.left,0);
@@ -313,13 +325,21 @@
         &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)<=innerHeight*.48;
       const videoBanner=videoPlatform&&topHit&&(s.position==="fixed"||s.position==="sticky")
         &&videoBannerGeometry(rect,innerWidth,innerHeight);
+      const musicBanner=mode==="music"&&topHit&&(s.position==="fixed"||s.position==="sticky"||el.matches('dialog[open],[role="dialog"],[aria-modal="true"]'))
+        &&Math.min(rect.right,innerWidth)-Math.max(rect.left,0)>=innerWidth*.60
+        &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)>=32
+        &&Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)<=innerHeight*.48;
       // Reject impossible geometry before walking large descendant trees.
-      if(!full&&!bottom&&!promo&&!rutube&&!compact&&!videoBanner)return false;
+      if(!full&&!bottom&&!promo&&!rutube&&!compact&&!videoBanner&&!musicBanner)return false;
       if(el.querySelector('main,article,[role="main"],input[type="password"],input[autocomplete="one-time-code"]'))return false;
       if(rutube&&!el.querySelector('video,audio,form,input,textarea,nav,[role="navigation"],[role="main"],iframe'))return true;
       // Never hide a player or an interactive form simply because its
       // enclosing container also contains an advertisement.
       if(el.matches('video,audio,form,input,textarea,[contenteditable="true"]')||el.querySelector('video,audio,form,input,textarea,[contenteditable="true"]'))return false;
+      // Keep music controls and interactive queues out of all music-site
+      // overlay heuristics, even when their parent also contains ad labels.
+      if(mode==="music"&&(el.matches(MUSIC_CONTROLS)||el.querySelector(MUSIC_CONTROLS)))return false;
+      if(musicBanner&&musicBannerBox(renderedText(el,m),rect,innerWidth,innerHeight,positioned,false))return true;
       // Never classify an embedded player or its surrounding navigation
       // as a new video-site banner; only independent display advertisements.
       if(videoBanner&&!el.querySelector('iframe,nav,header,footer,[role="navigation"],[role="slider"],[role="toolbar"]')
@@ -399,7 +419,7 @@
       function add(el,hit){addCandidate(candidates,coverage,el,hit,parent,document.body);}
       // Start from what is actually covering the screen, including overlays
       // whose class name is randomized or whose HTML already existed.
-      for(const x of [.15,.5,.85])for(const y of (videoPlatform?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
+      for(const x of [.15,.5,.85])for(const y of (videoPlatform||mode==="music"?[.02,.04,.08,.25,.5,.75,.82,.88,.92,.96]:[.08,.25,.5,.75,.88,.96])){
         let el=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,innerWidth*x)),Math.max(0,Math.min(innerHeight-1,innerHeight*y)));
         if(el){
           for(let depth=0;depth<4&&el.shadowRoot&&typeof el.shadowRoot.elementFromPoint==="function";depth++){
@@ -499,5 +519,5 @@
     }};
     resume();
   }
-  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio,compactAdPopup,videoSite,videoBannerGeometry,videoBannerBox};
+  return {applyFilter,adText,covers,bottomBanner,explicitLabel,siteMode,alicePromo,adGrid,promoCard,searchLabel,searchAdLink,sponsoredCard,searchTargets,aliceFloatingPromo,rutubePromo,rutubePromoBox,rutubeSubscription,rutubeSubscriptionBox,subscriptionClose,addCandidate,playingVideo,playingAudio,compactAdPopup,videoSite,videoBannerGeometry,videoBannerBox,musicBannerBox};
 })()

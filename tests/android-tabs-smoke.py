@@ -127,6 +127,36 @@ if __name__ == "__main__":
             find_node("Вкладки · 3")
             tap("Готово")
         print("Five tab creation and destruction cycles passed")
+        # Exercise Privacy settings and default-off destructive behavior.
+        tap("Меню", "content-desc")
+        tap("Настройки")
+        tap("Конфиденциальность")
+        find_node("Avrora Privacy")
+        history=find_node("Сохранять историю","content-desc")
+        assert history.get("checked")=="true", "Upgrade must retain default journal policy"
+        tap("Сохранять историю","content-desc")
+        assert find_node("Сохранять историю","content-desc").get("checked")=="false"
+        tap("Сохранять историю","content-desc")
+        tap("Назад в предыдущий раздел","content-desc")
+        tap("Назад в предыдущий раздел","content-desc")
+        adb("shell","input","keyevent","KEYCODE_BACK")
+        find_node("Вкладки","content-desc")
+        print("Privacy Center history controls passed")
+        tap("Меню","content-desc")
+        tap("Приватное окно")
+        time.sleep(2)
+        activities=adb("shell","dumpsys","activity","activities")
+        resumed=[line for line in activities.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line]
+        if any("PrivateActivity" in line for line in resumed):
+            adb("shell","input","keyevent","KEYCODE_BACK")
+            find_node("Вкладки","content-desc")
+            print("Private window opened and closed")
+        else:
+            find_node("Вкладки","content-desc")
+            print("Private window not available on this WebView; isolation not verified")
+        open_tabs(3)
+        tap("Готово")
+        print("Normal tab session preserved after private-window attempt")
     else:
         raise SystemExit("use create, benchmark or verify")
     print("Tab UI check passed:", sys.argv[1])

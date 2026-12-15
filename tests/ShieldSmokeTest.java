@@ -302,6 +302,13 @@ public class ShieldSmokeTest {
         expect(SitePermissionPolicy.changed(fileBlocks,"https://example.org/",true).isEmpty(),true,"restore site default");
         expect(SitePermissionPolicy.normalized(new java.util.HashSet<>(java.util.Arrays.asList("https://example.org","https://example.org/path","http://example.org","invalid"))).equals(fileBlocks),true,"reject malformed stored entries");
         expect("https://xn--e1afmkfd.xn--p1ai".equals(SitePermissionPolicy.origin("https://пример.рф/")),true,"IDN normalization");
+        expect("".equals(ReleaseNotes.plain(null)),true,"missing release notes");
+        expect("".equals(ReleaseNotes.plain("  \r\n ")),true,"empty release notes");
+        expect("Новые функции\n• Privacy".equals(ReleaseNotes.plain("Новые функции\r\n• Privacy")),true,"preserve readable Russian changelog");
+        expect("abc".equals(ReleaseNotes.plain("a\u202Eb\u0000c")),true,"remove direction override and control characters");
+        expect("<script>x</script>".equals(ReleaseNotes.plain("<script>x</script>")),true,"notes remain plain text");
+        StringBuilder oversizedNotes=new StringBuilder();for(int i=0;i<7000;i++)oversizedNotes.append('a');
+        expect(ReleaseNotes.plain(oversizedNotes.toString()).length()==ReleaseNotes.LIMIT+2,true,"bound release notes");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

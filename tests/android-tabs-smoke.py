@@ -43,30 +43,32 @@ def find_nodes(*requirements):
 def find_node(value, attribute="text"):
     return find_nodes((value, attribute))[0]
 
-def tap(value, attribute="text"):
-    node = find_node(value, attribute)
+def tap_node(node):
     left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
     time.sleep(1)
 
-def open_tabs(count):
+def tap(value, attribute="text", *, require=()):
+    # Validate same-screen conditions and locate the action in one fresh dump.
+    node = find_nodes((value, attribute), *require)[0]
+    tap_node(node)
+
+def open_tabs(count, action=None, attribute="text"):
     tap("Вкладки", "content-desc")
-    find_node(f"Вкладки · {count}")
+    if action is None:
+        find_node(f"Вкладки · {count}")
+    else:
+        tap(action, attribute, require=((f"Вкладки · {count}", "text"),))
 
 def create_tabs():
     for count in range(1, 4):
-        open_tabs(count)
-        tap("+ Новая вкладка")
-    open_tabs(4)
-    tap("Готово")
+        open_tabs(count, "+ Новая вкладка")
+    open_tabs(4, "Готово")
 
 def check_tabs():
-    open_tabs(4)
-    tap("Закрыть вкладку 4", "content-desc")
-    find_node("Вкладки · 3")
-    tap("Готово")
-    open_tabs(3)
-    tap("Готово")
+    open_tabs(4, "Закрыть вкладку 4", "content-desc")
+    tap("Готово", require=(("Вкладки · 3", "text"),))
+    open_tabs(3, "Готово")
 
 if __name__ == "__main__":
     import sys
@@ -76,26 +78,21 @@ if __name__ == "__main__":
         # Identical local UI workload for both APKs, with four restored tabs.
         # Avoid network-dependent page loading in this comparison.
         for _ in range(3):
-            open_tabs(4)
-            tap("Готово")
+            open_tabs(4, "Готово")
             tap("Меню", "content-desc")
             tap("Настройки")
-            find_node("Защита и производительность")
-            tap("Назад в предыдущий раздел", "content-desc")
+            tap("Назад в предыдущий раздел", "content-desc", require=(("Защита и производительность", "text"),))
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             find_node("Вкладки", "content-desc")
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
         tap("Меню", "content-desc")
         tap("История")
-        find_node("История пока пуста")
-        tap("Назад в предыдущий раздел", "content-desc")
+        tap("Назад в предыдущий раздел", "content-desc", require=(("История пока пуста", "text"),))
         tap("Закладки")
-        find_node("Нет сохранённых закладок")
-        tap("Назад в предыдущий раздел", "content-desc")
+        tap("Назад в предыдущий раздел", "content-desc", require=(("Нет сохранённых закладок", "text"),))
         tap("Настройки")
-        find_node("Защита и производительность")
-        tap("Назад в предыдущий раздел", "content-desc")
+        tap("Назад в предыдущий раздел", "content-desc", require=(("Защита и производительность", "text"),))
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         tap("Меню", "content-desc")
         tap("Настройки")
@@ -106,32 +103,28 @@ if __name__ == "__main__":
                    ("Рекламные переходы", "text"),
                    ("Ресурсы / TLS", "text"))
         tap("Обновить статистику")
-        find_node("Shield 3.0")
-        tap("Назад", "content-desc")
+        tap("Назад", "content-desc", require=(("Shield 3.0", "text"),))
         tap("Назад в предыдущий раздел", "content-desc")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print("Shield 3.0 dashboard navigation passed")
         print("History, bookmarks and settings navigation passed")
         tap("Меню", "content-desc")
         tap("Очистить данные")
-        find_node("Выборочная очистка")
-        journal=find_node("Журнал посещений","content-desc")
+        _, journal = find_nodes(("Выборочная очистка", "text"),
+                                ("Журнал посещений", "content-desc"))
         assert journal.get("checked")=="false", "Cleaner must not preselect journal deletion"
-        tap("Журнал посещений","content-desc")
-        assert find_node("Журнал посещений","content-desc").get("checked")=="true"
-        tap("Журнал посещений","content-desc")
+        tap_node(journal)
+        journal = find_node("Журнал посещений", "content-desc")
+        assert journal.get("checked") == "true"
+        tap_node(journal)
         tap("Очистить только кэш")
-        open_tabs(3)
-        tap("Готово")
+        open_tabs(3, "Готово")
         print("Cache-only action preserves open tabs")
         # A bounded lifecycle workload exercises WebView creation and destruction.
         for _ in range(5):
-            open_tabs(3)
-            tap("+ Новая вкладка")
-            open_tabs(4)
-            tap("Закрыть вкладку 4", "content-desc")
-            find_node("Вкладки · 3")
-            tap("Готово")
+            open_tabs(3, "+ Новая вкладка")
+            open_tabs(4, "Закрыть вкладку 4", "content-desc")
+            tap("Готово", require=(("Вкладки · 3", "text"),))
         print("Five tab creation and destruction cycles passed")
         # Exercise Privacy settings and default-off destructive behavior.
         tap("Меню", "content-desc")
@@ -140,9 +133,10 @@ if __name__ == "__main__":
         _, history = find_nodes(("Avrora Privacy", "text"),
                                 ("Сохранять историю", "content-desc"))
         assert history.get("checked")=="true", "Upgrade must retain default journal policy"
-        tap("Сохранять историю","content-desc")
-        assert find_node("Сохранять историю","content-desc").get("checked")=="false"
-        tap("Сохранять историю","content-desc")
+        tap_node(history)
+        history = find_node("Сохранять историю", "content-desc")
+        assert history.get("checked") == "false"
+        tap_node(history)
         tap("Назад в предыдущий раздел","content-desc")
         tap("Назад в предыдущий раздел","content-desc")
         adb("shell","input","keyevent","KEYCODE_BACK")
@@ -160,8 +154,7 @@ if __name__ == "__main__":
         else:
             find_node("Вкладки","content-desc")
             print("Private window not available on this WebView; isolation not verified")
-        open_tabs(3)
-        tap("Готово")
+        open_tabs(3, "Готово")
         print("Normal tab session preserved after private-window attempt")
     else:
         raise SystemExit("use create, benchmark or verify")

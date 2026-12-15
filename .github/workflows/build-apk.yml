@@ -16,6 +16,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Require permanent signing key
         env:
@@ -56,7 +57,10 @@ jobs:
       - name: Build release APK
         run: |
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          gradle --no-daemon assembleRelease
+          START=$SECONDS
+          gradle --no-daemon --build-cache assembleRelease
+          echo "Release Gradle build: $((SECONDS - START)) seconds"
+          printf '\n### Build timing\n\n- Gradle release build: %s seconds\n' "$((SECONDS - START))" >> "$GITHUB_STEP_SUMMARY"
       - name: Align and sign APK with permanent key
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}
@@ -117,6 +121,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Install and launch signed APK on Android 15
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

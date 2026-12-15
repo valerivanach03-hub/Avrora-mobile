@@ -218,6 +218,20 @@ public class ShieldSmokeTest {
         expect(stats.checked()==12000&&stats.observed()==16000,true,"bypassed requests excluded from checked total");
         expect(Math.abs(stats.blockedPercent()-100d/3)<0.00001,true,"blocked share uses checked requests");
         expect(counters.blockedCount()==4000,true,"Shield dashboard shares blocked counter");
+        String filterFile="sha256 b81e7af2affc13d9344a100ce5e0917dc6559265dec7689e29e1298c58602ac4\nanalytics.twitter.com\nstatic.ads-twitter.com\n";
+        try{
+            java.util.Set<String> extra=ShieldFilterList.parse(filterFile);
+            expect(extra.size()==2,true,"two valid filter hosts");
+            expect(ShieldFilterList.blocks(extra,"STATIC.ADS-TWITTER.COM."),true,"exact normalized supplemental host");
+            expect(ShieldFilterList.blocks(extra,"static.ads-twitter.com.example.org"),false,"host suffix attack rejected");
+            expect(ShieldFilterList.blocks(extra,"sub.static.ads-twitter.com"),false,"no implicit subdomain rules");
+            expect(ShieldFilterList.blocks(extra,"twitter.com"),false,"ordinary host unchanged");
+            expect(ShieldFilterList.blocks(extra,null),false,"null host");
+            try{extra.clear();throw new AssertionError("mutable snapshot");}catch(UnsupportedOperationException expected){}
+        }catch(java.io.IOException e){throw new AssertionError(e);}
+        for(String invalid:new String[]{filterFile.replace("analytics","tracker"),filterFile.substring(0,filterFile.length()-1),"invalid"," ".repeat(65537)}){
+            try{ShieldFilterList.parse(invalid);throw new AssertionError("invalid filter accepted");}catch(java.io.IOException expected){}
+        }
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

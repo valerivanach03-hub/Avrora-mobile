@@ -1,7 +1,7 @@
 package com.avrora.mobile;
 import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.net.Uri; import android.view.*; import android.view.inputmethod.*; import android.webkit.*; import android.widget.*; import java.util.*; import java.io.*;
 public class MainActivity extends Activity {
- int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
+ int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; EditText address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
  private static final class PageFilter {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(accentText());b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+ public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);loadExtraShieldHosts();int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
      boolean keyboard=false,barsVisible=false;
      if(Build.VERSION.SDK_INT>=30){
          int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
@@ -156,8 +156,9 @@ public class MainActivity extends Activity {
      if(!shouldFilterRequests(t)){networkDiagnostics.bypassed();return null;}
      Uri uri=r.getUrl();
      ShieldRules.ResourcePolicy policy=ShieldRules.resourcePolicy(uri.getHost());
-     if(policy==ShieldRules.ResourcePolicy.ALLOW){networkDiagnostics.allowed();return null;}
-     if(policy==ShieldRules.ResourcePolicy.BLOCK||ShieldRules.blockedResource(policy,uri.getPath())){
+     boolean extra=ShieldFilterList.blocks(extraShieldHosts,uri.getHost());
+     if(!extra&&policy==ShieldRules.ResourcePolicy.ALLOW){networkDiagnostics.allowed();return null;}
+     if(extra||policy==ShieldRules.ResourcePolicy.BLOCK||ShieldRules.blockedResource(policy,uri.getPath())){
          networkDiagnostics.blocked();
          return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
      }
@@ -1199,6 +1200,28 @@ public class MainActivity extends Activity {
      TextView state=label(mark,17,color);state.setGravity(Gravity.CENTER);state.setContentDescription(mark.equals("✓")?"Включено":"Информация");
      item.addView(state,new LinearLayout.LayoutParams(dp(26),dp(32)));
  }
+ private void loadExtraShieldHosts(){
+     try{extraShieldHosts=ShieldFilterList.parse(prefs.getString("shield_extra_hosts",""));}
+     catch(IOException|RuntimeException e){extraShieldHosts=Collections.emptySet();}
+ }
+ private void updateShieldFilters(){
+     if(filterUpdateBusy||destroying)return;
+     filterUpdateBusy=true;
+     Toast.makeText(this,"Проверяем список фильтров…",Toast.LENGTH_SHORT).show();
+     new Thread(()->{
+         String raw=null;Set<String> hosts=null;
+         try{raw=ShieldFilterList.download();hosts=ShieldFilterList.parse(raw);}catch(IOException|RuntimeException ignored){}
+         final String result=raw;final Set<String> parsed=hosts;
+         runOnUiThread(()->{
+             filterUpdateBusy=false;if(destroying||isFinishing()||isDestroyed())return;
+             if(parsed!=null){
+                 prefs.edit().putString("shield_extra_hosts",result).putLong("shield_filter_updated",System.currentTimeMillis()).apply();
+                 extraShieldHosts=parsed;
+             }
+             if(!stopped)Toast.makeText(this,parsed==null?"Не удалось обновить фильтры. Прежний список сохранён.":"Фильтры обновлены: "+parsed.size(),Toast.LENGTH_LONG).show();
+         });
+     },"avrora-shield-update").start();
+ }
  void shieldSettings(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 2.7",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));
      l.removeViewAt(0);
@@ -1236,6 +1259,14 @@ public class MainActivity extends Activity {
      shieldCheck(protection,"shield","Safe Browsing",Build.VERSION.SDK_INT>=26?"Запрошена системная защита":"Недоступно на этой версии Android","i",muted);
      shieldCheck(protection,"mic","Конфиденциальность","Камера, микрофон и геолокация запрещены","✓",teal);
      shieldCheck(protection,"shield","Cookies и HTTP","Сторонние cookies и смешанный контент заблокированы","✓",teal);
+     LinearLayout updates=settingsGroup(l,"Обновляемые фильтры");
+     long updated=prefs.getLong("shield_filter_updated",0);
+     String last=updated>0?java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(updated)):"Не загружались";
+     settingsLink(updates,"refresh","Обновить фильтры","Дополнительные хосты: "+extraShieldHosts.size()+" · "+last,()->{updateShieldFilters();});
+     settingsLink(updates,"refresh","Вернуть встроенные правила","Удалить загруженный список",()->{
+         if(filterUpdateBusy){Toast.makeText(this,"Дождитесь завершения обновления",Toast.LENGTH_SHORT).show();return;}
+         extraShieldHosts=Collections.emptySet();prefs.edit().remove("shield_extra_hosts").remove("shield_filter_updated").apply();d.dismiss();shieldSettings();
+     });
      LinearLayout details=settingsGroup(l,"Дополнительно");
      LinearLayout about=settingsRow(details,"settings","О работе Shield","Фильтры, исключения и разрешения");
      TextView expand=label("⌄",20,teal);expand.setGravity(Gravity.CENTER);about.addView(expand,new LinearLayout.LayoutParams(dp(28),dp(32)));

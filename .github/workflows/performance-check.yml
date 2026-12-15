@@ -32,5 +32,7 @@ jobs:
         run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
+      - name: Verify complete update history
+        run: python3 tests/check-release-history.py
       - name: Test frame report parser
         run: python3 tests/android-frame-report.py --self-test

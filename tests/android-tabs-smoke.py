@@ -8,11 +8,12 @@ import xml.etree.ElementTree as ET
 def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=40)
 
-def find_node(value, attribute="text"):
+def find_nodes(*requirements):
+    # A single fresh hierarchy is sufficient for assertions on the same screen.
     for attempt in range(10):
         try:
-            adb("shell", "uiautomator", "dump", "/sdcard/avrora-smoke.xml")
-            root = ET.fromstring(adb("shell", "cat", "/sdcard/avrora-smoke.xml"))
+            xml = adb("shell", "rm -f /sdcard/avrora-smoke.xml && uiautomator dump /sdcard/avrora-smoke.xml >/dev/null && cat /sdcard/avrora-smoke.xml")
+            root = ET.fromstring(xml)
             nodes = list(root.iter("node"))
             # A real update offer may appear on the baseline release.
             # Dismiss only this known dialog, never arbitrary error screens.
@@ -23,9 +24,10 @@ def find_node(value, attribute="text"):
                     adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
                     time.sleep(1)
                     continue
-            for node in nodes:
-                if node.get(attribute) == value:
-                    return node
+            matches = [next((n for n in nodes if n.get(attribute) == value), None)
+                       for value, attribute in requirements]
+            if all(node is not None for node in matches):
+                return matches
         except (subprocess.SubprocessError, ET.ParseError):
             pass
         time.sleep(1)
@@ -35,7 +37,11 @@ def find_node(value, attribute="text"):
         adb("pull", "/sdcard/avrora-ui-failure.png", "build-smoke/ui-failure.png")
     except subprocess.SubprocessError:
         pass
-    raise AssertionError(f"UI element missing: {attribute}={value!r}")
+    raise AssertionError(f"UI elements missing: {requirements!r}")
+
+
+def find_node(value, attribute="text"):
+    return find_nodes((value, attribute))[0]
 
 def tap(value, attribute="text"):
     node = find_node(value, attribute)
@@ -94,11 +100,11 @@ if __name__ == "__main__":
         tap("Меню", "content-desc")
         tap("Настройки")
         tap("Настройки Shield 3.0")
-        find_node("Shield 3.0")
-        find_node("Реклама и трекеры")
-        find_node("Всплывающие окна")
-        find_node("Рекламные переходы")
-        find_node("Ресурсы / TLS")
+        find_nodes(("Shield 3.0", "text"),
+                   ("Реклама и трекеры", "text"),
+                   ("Всплывающие окна", "text"),
+                   ("Рекламные переходы", "text"),
+                   ("Ресурсы / TLS", "text"))
         tap("Обновить статистику")
         find_node("Shield 3.0")
         tap("Назад", "content-desc")
@@ -131,8 +137,8 @@ if __name__ == "__main__":
         tap("Меню", "content-desc")
         tap("Настройки")
         tap("Конфиденциальность")
-        find_node("Avrora Privacy")
-        history=find_node("Сохранять историю","content-desc")
+        _, history = find_nodes(("Avrora Privacy", "text"),
+                                ("Сохранять историю", "content-desc"))
         assert history.get("checked")=="true", "Upgrade must retain default journal policy"
         tap("Сохранять историю","content-desc")
         assert find_node("Сохранять историю","content-desc").get("checked")=="false"

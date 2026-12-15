@@ -28,6 +28,8 @@ jobs:
           java -cp "$RUNNER_TEMP/avrora-performance-test" com.avrora.mobile.ShieldSmokeTest
       - name: Test cosmetic filtering
         run: node tests/shield-overlay.test.js
+      - name: Test fingerprint privacy script
+        run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
       - name: Test frame report parser

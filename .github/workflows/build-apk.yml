@@ -100,6 +100,21 @@ jobs:
           gradle --no-daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-release-gradle.log"
           echo "Release Gradle compilation: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
           echo "Tasks restored from cache: $(grep -c 'FROM-CACHE$' "$RUNNER_TEMP/avrora-release-gradle.log" || true)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Inventory resolved dependencies before signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/avrora-dependency-audit"
+          gradle --no-daemon --no-configuration-cache --console=plain -I .github/scripts/dependency-inventory.gradle :app:avroraDependencyInventory | tee "$RUNNER_TEMP/avrora-dependency-audit/inventory.txt"
+      - name: Audit resolved dependencies against OSV
+        run: python3 .github/scripts/audit_dependencies.py "$RUNNER_TEMP/avrora-dependency-audit/inventory.txt" "$RUNNER_TEMP/avrora-dependency-audit/report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Avrora-dependency-audit
+          path: ${{ runner.temp }}/avrora-dependency-audit/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Align and sign APK with permanent key
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}

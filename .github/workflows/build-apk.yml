@@ -44,6 +44,22 @@ jobs:
           python3 -m py_compile tests/android-tabs-smoke.py
           bash -n tests/android-release-smoke.sh
 
+      - name: Archive tracked source for reproducible handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/avrora-source"
+          git archive --format=zip --prefix=Avrora-mobile/ -o "$RUNNER_TEMP/avrora-source/Avrora-mobile-source.zip" HEAD
+          git rev-parse HEAD > "$RUNNER_TEMP/avrora-source/commit.txt"
+          cd "$RUNNER_TEMP/avrora-source"
+          sha256sum Avrora-mobile-source.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-source-backup
+          path: ${{ runner.temp }}/avrora-source/
+          if-no-files-found: error
+          retention-days: 30
+
   build:
     if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
@@ -67,9 +83,161 @@ jobs:
           gradle-version: '8.9'
           cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/build-speed-next' }}
       - name: Build release APK
+        shell: bash
         run: |
+          set -euo pipefail
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          gradle --no-daemon assembleRelease
+          start=$SECONDS
+          gradle --no-daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-release-gradle.log"
+          echo "Release Gradle compilation: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tasks restored from cache: $(grep -c 'FROM-CACHE
+      - name: Align and sign APK with permanent key
+        env:
+          AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}
+        run: python3 .github/scripts/sign_apk.py
+      - name: Verify release contents and measure APK size
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess, zipfile
+          apk = next(pathlib.Path(".").glob("Avrora-Mobile-*.apk"))
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None, "Damaged APK"
+              names = set(z.namelist())
+              required = {"classes.dex", "AndroidManifest.xml", "assets/shield_overlay.js", "assets/privacy_fingerprint.js", "assets/release_notes.txt"}
+              required.update(f"assets/wallpaper_{i}.jpg" for i in range(1, 6))
+              assert required <= names, f"Missing APK entries: {required - names}"
+              dex = sum(i.compress_size for i in z.infolist() if re.fullmatch(r"classes[0-9]*\.dex", i.filename))
+              assets = sum(i.compress_size for i in z.infolist() if i.filename.startswith("assets/"))
+          aapt = pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/aapt"
+          badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+          expected = 1000 + int(os.environ["GITHUB_RUN_NUMBER"])
+          assert f"name='com.avrora.mobile' versionCode='{expected}'" in badging, "Package or version mismatch"
+          version = re.search(r"versionName\s+'([0-9.]+)'", pathlib.Path("app/build.gradle").read_text()).group(1)
+          assert f"versionName='{version}'" in badging, "APK version name mismatch"
+          assert apk.name == f"Avrora-Mobile-{version}.apk", "Update asset name mismatch"
+          notes = pathlib.Path("app/src/main/assets/release_notes.txt").read_text(encoding="utf-8").strip()
+          assert notes.startswith(f"Avrora Mobile {version} — "), "Release notes must match this version"
+          assert len(notes) <= 6000 and len(notes.splitlines()) >= 3, "Missing or oversized release notes"
+          summary = f"### Release APK\n\n- APK: {apk.stat().st_size:,} bytes ({apk.stat().st_size / 1048576:.2f} MiB)\n- Compressed DEX: {dex:,} bytes\n- Compressed assets: {assets:,} bytes\n- Package and bundled resources verified.\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-R8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-Mobile-APK
+          path: Avrora-Mobile-*.apk
+          if-no-files-found: error
+
+      - name: Download most recent earlier signed upgrade baseline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | awk -v run="$GITHUB_RUN_NUMBER" '/^build-[0-9]+$/ {n=substr($0,7)+0; if(n<run && n>best){best=n; tag=$0}} END {print tag}')"
+          test -n "$TAG"
+          echo "Upgrade baseline: $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Avrora-Mobile-*.apk' --dir build-previous
+
+      - name: Enable KVM for Android release smoke test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Identify clean emulator cache
+        id: avd-config
+        shell: bash
+        run: |
+          echo "key=avrora-clean-avd-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageVersion:-unknown}-35-google-apis-x86_64" >> "$GITHUB_OUTPUT"
+      - name: Restore clean Android 15 snapshot
+        id: avd-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
+      - name: Prepare pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load
+          disable-animations: true
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            echo "Clean Android 15 snapshot prepared."
+      # Save before installing either APK; never cache test data or ADB keys.
+      - name: Save pristine Android 15 snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.android/avd
+          key: ${{ steps.avd-config.outputs.key }}
+      - name: Install and launch signed APK on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: avrora-clean
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          disable-animations: true
+          script: |
+            adb shell pm path com.avrora.mobile > "$RUNNER_TEMP/avrora-pristine-package.txt" || true
+            test ! -s "$RUNNER_TEMP/avrora-pristine-package.txt"
+            bash tests/android-release-smoke.sh
+      - name: Upload Android smoke-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-Android-smoke
+          path: build-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    needs: [checks, build]
+    if: github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Avrora-Mobile-APK
+          path: .
+      - name: Publish signed update to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is on main; skipping release publication."
+            exit 0
+          fi
+          TAG="build-$GITHUB_RUN_NUMBER"
+          APK="$(find . -maxdepth 1 -name 'Avrora-Mobile-*.apk' -print -quit)"
+          test -f "$APK"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already published; preserving existing signed asset."
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes-file app/src/main/assets/release_notes.txt
+          fi
+ "$RUNNER_TEMP/avrora-release-gradle.log" || true)" >> "$GITHUB_STEP_SUMMARY"
       - name: Align and sign APK with permanent key
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}

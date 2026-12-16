@@ -34,7 +34,7 @@ jobs:
       - uses: ./.github/actions/setup-avrora-android
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.9.4'
           cache-read-only: false
       - name: Measure clean build and cache reuse
         shell: bash

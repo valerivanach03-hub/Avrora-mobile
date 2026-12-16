@@ -120,7 +120,8 @@ jobs:
             exit 1
           fi
           echo "Release Gradle compilation (including retries): $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
-          echo "Tasks restored from cache: $(grep -c 'FROM-CACHE      - name: Inventory resolved dependencies before signing
+          echo "Tasks restored from cache: $(grep -c 'FROM-CACHE$' "$RUNNER_TEMP/avrora-release-gradle.log" || true)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Inventory resolved dependencies before signing
         shell: bash
         run: |
           set -euo pipefail

@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17, security-1.0.17]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -63,7 +63,7 @@ jobs:
           retention-days: 30
 
   build:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - name: Require permanent signing key
@@ -97,6 +97,8 @@ jobs:
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}
         run: python3 .github/scripts/sign_apk.py
+      - name: Verify production signature and reject tampered APK
+        run: python3 .github/scripts/verify_release_integrity.py Avrora-Mobile-*.apk --test-tamper
       - name: Verify release contents and measure APK size
         run: |
           python3 - <<'PY'
@@ -222,6 +224,9 @@ jobs:
         with:
           name: Avrora-Mobile-APK
           path: .
+      - uses: ./.github/actions/setup-avrora-android
+      - name: Reverify downloaded release artifact
+        run: python3 .github/scripts/verify_release_integrity.py Avrora-Mobile-*.apk
       - name: Publish signed update to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

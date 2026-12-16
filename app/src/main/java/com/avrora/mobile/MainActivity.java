@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
  private final Runnable viewportSaveTask=new Runnable(){@Override public void run(){viewportSaveQueued=false;if(destroying||restoring)return;if(SystemClock.elapsedRealtime()-lastViewportScrollAt<900L){viewportSaveQueued=true;root.postDelayed(this,900L);return;}scheduleSessionSave();}};
  private void scheduleViewportSave(){if(root==null||destroying||restoring)return;lastViewportScrollAt=SystemClock.elapsedRealtime();if(viewportSaveQueued)return;viewportSaveQueued=true;root.postDelayed(viewportSaveTask,900L);}
  void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,250L);}
- void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
+ void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){if(t.viewportDirty&&t.web!=null)captureViewport(t,t.web);org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
      if(value==null){value=safeUrl(raw);checked.put(raw,value);}
@@ -148,7 +148,11 @@ public class MainActivity extends Activity {
      scheduleSessionSave();
  }
  void newTab(){if(pages.size()>=MAX_TABS){Toast.makeText(this,"Открыто 40 вкладок. Закройте ненужные.",Toast.LENGTH_SHORT).show();return;}Tab t=new Tab();pages.add(t);select(t);}
- WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;w.setOnScrollChangeListener((View view,int x,int y,int oldX,int oldY)->{if(t.web!=w||t.viewportPending||!secureUrl(t.url))return;captureViewport(t,w);scheduleViewportSave();});WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
+ WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;w.setOnScrollChangeListener((View view,int x,int y,int oldX,int oldY)->{
+     // The scroll callback is on the frame-critical path: defer URL and scale queries.
+     if(t.web!=w||t.viewportPending||t.url.isEmpty()||t.homeRequested||!t.loadCommitted||t.rendererLost||!t.securityError.isEmpty())return;
+     t.viewportDirty=true;scheduleViewportSave();
+ });WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
@@ -325,13 +329,13 @@ public class MainActivity extends Activity {
  }
  void finishHomeTransition(Tab t,WebView v){if(t.web!=v||t.homeRequested||!t.showingHome||!secureUrl(t.url))return;t.showingHome=false;setPageBackground(t,bg);if(v==active){updateBackdrop(false);setAddressText(t.url,false);}}
  void cancelPendingViewport(WebView web){if(current!=null&&current.web==web&&current.viewportPending){clearViewport(current);scheduleSessionSave();}}
- private void clearViewport(Tab t){if(t==null)return;t.viewportX=0;t.viewportY=0;t.viewportUrl="";t.viewportPending=false;}
+ private void clearViewport(Tab t){if(t==null)return;t.viewportX=0;t.viewportY=0;t.viewportUrl="";t.viewportPending=false;t.viewportDirty=false;}
  private void captureViewport(Tab t,WebView web){
      if(t==null||web==null||t.web!=web||t.viewportPending||!secureUrl(t.url)||t.homeRequested||t.rendererLost||!t.securityError.isEmpty()||!t.loadCommitted)return;
      String page=web.getUrl();if(page==null||!page.equals(t.url))return;
      t.viewportX=TabViewport.cssOffset(web.getScrollX(),web.getScale());
      t.viewportY=TabViewport.cssOffset(web.getScrollY(),web.getScale());
-     t.viewportUrl=t.url;
+     t.viewportUrl=t.url;t.viewportDirty=false;
  }
  private void restoreViewport(Tab t,WebView web,String url){
      if(t==null||web==null||t.web!=web||t!=current||web!=active||!t.viewportPending||!url.equals(t.viewportUrl))return;
@@ -358,7 +362,7 @@ public class MainActivity extends Activity {
      w.animate().cancel();w.setDownloadListener(null);w.stopLoading();w.setWebChromeClient(null);w.setWebViewClient(null);w.removeAllViews();w.destroy();
  }
  private void settleTabAnimation(WebView web){if(web==null)return;web.animate().cancel();if(web.getAlpha()!=1f)web.setAlpha(1f);}
- void select(Tab t){if(t==null||!pages.contains(t)||destroying||exitCleaning)return;if(current==t&&active!=null)return;cancelWebFile();revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost){applyShieldCosmetics(t,active,true);if(t.viewportPending&&t.finishedPageMs>=0)restoreViewport(t,active,t.url);}if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)scheduleSessionSave();scheduleIdleHomeTrim();}
+ void select(Tab t){if(t==null||!pages.contains(t)||destroying||exitCleaning)return;if(current==t&&active!=null)return;cancelWebFile();revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost){applyShieldCosmetics(t,active,true);if(t.viewportPending&&t.finishedPageMs>=0)restoreViewport(t,active,t.url);}if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped&&memoryPressureLevel==0){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)scheduleSessionSave();scheduleIdleHomeTrim();}
  private long selectionCounter;
  private int ramTier=2,heapClassMb,backgroundWebViewsReleased,memoryPressureLevel,memoryPressureEvents;
  private long totalRamBytes;
@@ -843,7 +847,15 @@ public class MainActivity extends Activity {
      try{return journalVault.title(url,fallback);}catch(Exception e){warnJournalVault();return fallback;}
  }
 
- private void captureOnSwitch(Tab t){if(t==null)return;if(t.web!=null)captureViewport(t,t.web);long now=SystemClock.elapsedRealtime();if(t.previewGeneration==t.navigationGeneration&&now-t.previewCapturedAt<800L&&previews.get(t)!=null)return;capture(t);}
+ private void captureOnSwitch(Tab t){captureOnSwitch(t,false);}
+ private void captureOnSwitch(Tab t,boolean explicit){
+     if(t==null)return;if(t.web!=null)captureViewport(t,t.web);
+     refreshMemoryProfile();
+     long now=SystemClock.elapsedRealtime();
+     boolean cached=previews.get(t)!=null;
+     if(!DevicePerformancePolicy.shouldCapturePreview(explicit,cached,t.previewGeneration==t.navigationGeneration,now-t.previewCapturedAt,effectiveRamTier(),memoryPressureLevel))return;
+     capture(t);
+ }
  void capture(Tab t){refreshMemoryProfile();WebView w=t==null?null:t.web;if(w==null||w.getWidth()<1||w.getHeight()<1)return;try{int width=previewWidth(),height=Math.max(1,Math.min(width*3/2,(int)((float)width*w.getHeight()/w.getWidth())));android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.RGB_565);android.graphics.Canvas c=new android.graphics.Canvas(bm);c.scale((float)width/w.getWidth(),(float)width/w.getWidth());w.draw(c);previews.put(t,bm);t.previewCapturedAt=SystemClock.elapsedRealtime();t.previewGeneration=t.navigationGeneration;}catch(RuntimeException ignored){}}
  TextView label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color==teal?accentText():color==Color.WHITE?fg:color);return v;}
  String site(String u){if(u==null)return "Стартовая страница";String h=Uri.parse(u).getHost();return h==null?"Стартовая страница":h.startsWith("www.")?h.substring(4):h;}
@@ -960,7 +972,7 @@ public class MainActivity extends Activity {
      }
  }
  void tabMenu(){
-     captureOnSwitch(current);Dialog d=new Dialog(this);
+     captureOnSwitch(current,true);Dialog d=new Dialog(this);
      LinearLayout outer=new LinearLayout(this);outer.setOrientation(1);outer.setPadding(dp(16),dp(14),dp(16),dp(12));outer.setBackground(rounded(panel,24));
      LinearLayout top=row();top.setBackgroundColor(Color.TRANSPARENT);top.setGravity(Gravity.CENTER_VERTICAL);
      TextView heading=label("Вкладки · "+pages.size(),22,teal);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));

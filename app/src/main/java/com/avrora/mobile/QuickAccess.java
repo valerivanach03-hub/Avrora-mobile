@@ -57,13 +57,13 @@ final class QuickAccess {
         for(Preset p:CATALOG)if(h.equals(p.host)&&!p.mark.equals("MAP"))return p;
         return null;
     }
-    ArrayList<String> saved(){ArrayList<String> links=a.items(KEY);if(!a.prefs.contains(KEY))links.addAll(Arrays.asList("https://yandex.ru","https://www.google.com","https://www.wikipedia.org"));return links;}
+    ArrayList<String> saved(){return QuickAccessData.read(a.prefs.getString(KEY,null),a.prefs.contains(KEY));}
     int revision(){return a.prefs.getInt("quick_revision",0);}
     String nameKey(String url){return "quick_name:"+identity(url);}
     String name(String url){String custom=a.prefs.getString(nameKey(url),"");if(!custom.isEmpty())return custom;Preset p=preset(url);return p==null?host(url):p.name;}
     boolean contains(ArrayList<String> links,String url){String key=identity(url);for(String s:links)if(identity(s).equals(key))return true;return false;}
     boolean hasPreset(ArrayList<String> links,Preset p){for(String u:links){if(preset(u)==p)return true;}return false;}
-    void persist(ArrayList<String> links){a.prefs.edit().putString(KEY,android.text.TextUtils.join("\n",links)).putInt("quick_revision",revision()+1).apply();if(a.current!=null&&a.current.url.isEmpty())a.home();}
+    void persist(ArrayList<String> links){a.prefs.edit().putString(KEY,QuickAccessData.write(links)).putInt("quick_revision",revision()+1).apply();if(a.current!=null&&a.current.url.isEmpty())a.home();}
     void add(String url,String label,Dialog parent,boolean catalog){
         ArrayList<String> links=saved();if(links.size()>=MAX){message("Можно сохранить до "+MAX+" сайтов.");return;}
         if(contains(links,url)){message("Этот сайт уже добавлен.");return;}

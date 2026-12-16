@@ -34,6 +34,12 @@ jobs:
           java -cp "$RUNNER_TEMP/avrora-shield-test" com.avrora.mobile.ShieldSmokeTest
       - name: Test fail-closed dependency audit
         run: python3 .github/scripts/test_dependency_audit.py
+      - name: Test quick-access persistence regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/avrora-quick-access-test"
+          javac -d "$RUNNER_TEMP/avrora-quick-access-test" app/src/main/java/com/avrora/mobile/QuickAccessData.java tests/QuickAccessDataTest.java
+          java -cp "$RUNNER_TEMP/avrora-quick-access-test" com.avrora.mobile.QuickAccessDataTest
+          python3 .github/scripts/test_quick_access_storage.py
       - name: Test authenticated session encryption
         run: |
           mkdir -p "$RUNNER_TEMP/avrora-session-test"

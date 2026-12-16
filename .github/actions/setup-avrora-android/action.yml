@@ -1,0 +1,46 @@
+name: Prepare Avrora Android SDK
+description: Reuse the runner SDK when all required tools are present, otherwise install the pinned packages.
+runs:
+  using: composite
+  steps:
+    - name: Check preinstalled Android SDK
+      id: sdk
+      shell: bash
+      run: |
+        set -euo pipefail
+        start=$SECONDS
+        sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        ready=false
+        if [[ -n "$sdk" &&
+              -s "$sdk/platforms/android-35/android.jar" &&
+              -x "$sdk/build-tools/35.0.0/aapt" &&
+              -x "$sdk/build-tools/35.0.0/apksigner" &&
+              -x "$sdk/build-tools/35.0.0/zipalign" &&
+              -x "$sdk/platform-tools/adb" &&
+              -x "$sdk/cmdline-tools/latest/bin/sdkmanager" &&
+              -s "$sdk/licenses/android-sdk-license" ]]; then
+          ready=true
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "Using preinstalled Android SDK 35 and build-tools 35.0.0."
+        else
+          echo "Required SDK tools or licenses missing; using standard setup."
+        fi
+        echo "ready=$ready" >> "$GITHUB_OUTPUT"
+        echo "SDK preflight: $((SECONDS-start)) s (preinstalled=$ready)" >> "$GITHUB_STEP_SUMMARY"
+    - name: Install missing Android SDK tools
+      if: steps.sdk.outputs.ready != 'true'
+      uses: android-actions/setup-android@v3
+      with:
+        packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+    - name: Verify Android SDK
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s "$ANDROID_HOME/platforms/android-35/android.jar"
+        "$ANDROID_HOME/build-tools/35.0.0/aapt" version
+        "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
+        test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+        "$ANDROID_HOME/platform-tools/adb" version

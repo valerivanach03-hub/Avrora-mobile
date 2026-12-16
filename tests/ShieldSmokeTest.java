@@ -275,6 +275,21 @@ public class ShieldSmokeTest {
             expect(ShieldFilterList.blocks(extra,"sub.static.ads-twitter.com"),false,"no implicit subdomain rules");
             expect(ShieldFilterList.blocks(extra,"twitter.com"),false,"ordinary host unchanged");
             expect(ShieldFilterList.blocks(extra,null),false,"null host");
+            java.util.Set<String> noExtra=java.util.Collections.emptySet();
+            String cachedHost="static.ads-twitter.com";
+            expect(ShieldRules.resourcePolicy(cachedHost,noExtra)==ShieldRules.ResourcePolicy.ALLOW,true,"host allowed before filter update");
+            for(int i=0;i<100;i++)
+                expect(ShieldRules.resourcePolicy(cachedHost,extra)==ShieldRules.ResourcePolicy.BLOCK,true,"updated supplemental decision reused");
+            expect(ShieldRules.resourcePolicy("STATIC.ADS-TWITTER.COM.",extra)==ShieldRules.ResourcePolicy.BLOCK,true,"supplemental normalization preserved");
+            expect(ShieldRules.resourcePolicy("sub."+cachedHost,extra)==ShieldRules.ResourcePolicy.ALLOW,true,"exact supplemental matching preserved");
+            expect(ShieldRules.resourcePolicy(cachedHost,noExtra)==ShieldRules.ResourcePolicy.ALLOW,true,"removed filter immediately invalidates cache");
+            expect(ShieldRules.resourcePolicy("doubleclick.net",noExtra)==ShieldRules.ResourcePolicy.BLOCK,true,"built-in block survives filter replacement");
+            ShieldRules.ResourcePolicy pathPolicy=ShieldRules.resourcePolicy("yastatic.net",extra);
+            expect(ShieldRules.blockedResource(pathPolicy,"/pcode/ad.js"),true,"cached host still checks ad path");
+            expect(ShieldRules.blockedResource(pathPolicy,"/pcodebook"),false,"endpoint prefix boundary remains exact");
+            expect(ShieldRules.blockedResource(pathPolicy,"/pcode"),true,"exact endpoint remains blocked");
+            expect(ShieldRules.blockedResource(pathPolicy,"/ordinary.js"),false,"cached host still allows ordinary path");
+
             try{extra.clear();throw new AssertionError("mutable snapshot");}catch(UnsupportedOperationException expected){}
         }catch(java.io.IOException e){throw new AssertionError(e);}
         for(String invalid:new String[]{filterFile.replace("analytics","tracker"),filterFile.substring(0,filterFile.length()-1),"invalid"," ".repeat(65537)}){

@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -46,8 +46,24 @@ jobs:
           python3 -m py_compile tests/android-tabs-smoke.py
           bash -n tests/android-release-smoke.sh
 
+      - name: Archive tracked source for reproducible handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/avrora-source"
+          git archive --format=zip --prefix=Avrora-mobile/ -o "$RUNNER_TEMP/avrora-source/Avrora-mobile-source.zip" HEAD
+          git rev-parse HEAD > "$RUNNER_TEMP/avrora-source/commit.txt"
+          cd "$RUNNER_TEMP/avrora-source"
+          sha256sum Avrora-mobile-source.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-source-backup
+          path: ${{ runner.temp }}/avrora-source/
+          if-no-files-found: error
+          retention-days: 30
+
   build:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - name: Require permanent signing key
@@ -63,19 +79,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: ./.github/actions/setup-avrora-android
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/build-speed-next' && github.ref != 'refs/heads/build-speed-1.0.17' }}
       - name: Build release APK
+        shell: bash
         run: |
+          set -euo pipefail
           export AVRORA_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          START=$SECONDS
-          gradle --no-daemon --build-cache assembleRelease
-          echo "Release Gradle build: $((SECONDS - START)) seconds"
-          printf '\n### Build timing\n\n- Gradle release build: %s seconds\n' "$((SECONDS - START))" >> "$GITHUB_STEP_SUMMARY"
+          start=$SECONDS
+          gradle --no-daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain assembleRelease | tee "$RUNNER_TEMP/avrora-release-gradle.log"
+          echo "Release Gradle compilation: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tasks restored from cache: $(grep -c 'FROM-CACHE$' "$RUNNER_TEMP/avrora-release-gradle.log" || true)" >> "$GITHUB_STEP_SUMMARY"
       - name: Align and sign APK with permanent key
         env:
           AVRORA_SIGNING_SECRET: ${{ secrets.AVRORA_SIGNING_SECRET }}

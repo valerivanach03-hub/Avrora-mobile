@@ -34,7 +34,7 @@ final class QuickAccessData {
         StringBuilder out = new StringBuilder();
         for (String link : links) {
             if (link == null || link.trim().isEmpty()) continue;
-            if (out.length() > 0) out.append('\\n');
+            if (out.length() > 0) out.append('\n');
             out.append(link.trim());
         }
         return out.toString();

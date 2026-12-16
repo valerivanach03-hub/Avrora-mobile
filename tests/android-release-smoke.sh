@@ -71,6 +71,11 @@ adb shell dumpsys package "$PACKAGE" > build-smoke/installed-package.txt
 grep -Fq "versionName=$EXPECTED_NAME" build-smoke/installed-package.txt
 grep -Eq "versionCode=$EXPECTED_CODE([[:space:]]|$)" build-smoke/installed-package.txt
 echo "Installed update verified: $EXPECTED_NAME ($EXPECTED_CODE)"
+# Restart after migration to exercise Android Keystore decryption of saved tabs.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am force-stop "$PACKAGE"
+start_app encrypted-session-restart
 benchmark_ui current
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-before-tab-cycles.txt
 python3 tests/android-tabs-smoke.py verify

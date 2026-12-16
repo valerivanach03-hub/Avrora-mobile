@@ -70,6 +70,31 @@ def check_tabs():
     tap("Готово", require=(("Вкладки · 3", "text"),))
     open_tabs(3, "Готово")
 
+def stress_tabs():
+    # The verify workload leaves three tabs. Use local home pages so
+    # network failures cannot obscure tab lifecycle regressions.
+    for count in range(3, 12):
+        open_tabs(count, "+ Новая вкладка")
+    open_tabs(12, "Готово")
+    for _ in range(3):
+        open_tabs(12, "Готово")
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        time.sleep(2)
+        adb("shell", "am", "start", "-W", "-n", "com.avrora.mobile/.MainActivity")
+        find_node("Вкладки", "content-desc")
+    # Verify persistence after process death, then release excess WebViews.
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    adb("shell", "am", "force-stop", "com.avrora.mobile")
+    adb("shell", "am", "start", "-W", "-n", "com.avrora.mobile/.MainActivity")
+    open_tabs(12, "Готово")
+    for count in range(12, 3, -1):
+        open_tabs(count, f"Закрыть вкладку {count}", "content-desc")
+        tap("Готово", require=((f"Вкладки · {count-1}", "text"),))
+    open_tabs(3, "Готово")
+    print("Twelve-tab lifecycle, restart and cleanup stress passed")
+
+
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["create"]:
@@ -84,6 +109,8 @@ if __name__ == "__main__":
             tap("Назад в предыдущий раздел", "content-desc", require=(("Защита и производительность", "text"),))
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             find_node("Вкладки", "content-desc")
+    elif sys.argv[1:] == ["stress"]:
+        stress_tabs()
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
         tap("Меню", "content-desc")
@@ -157,5 +184,5 @@ if __name__ == "__main__":
         open_tabs(3, "Готово")
         print("Normal tab session preserved after private-window attempt")
     else:
-        raise SystemExit("use create, benchmark or verify")
+        raise SystemExit("use create, benchmark, verify or stress")
     print("Tab UI check passed:", sys.argv[1])

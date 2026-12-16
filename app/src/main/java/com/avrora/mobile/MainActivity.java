@@ -107,9 +107,9 @@ public class MainActivity extends Activity {
  private boolean sessionSaveQueued,viewportSaveQueued;
  private long lastViewportScrollAt;
  private final Runnable sessionSaveTask=()->{sessionSaveQueued=false;saveSession();};
- private final Runnable viewportSaveTask=new Runnable(){@Override public void run(){viewportSaveQueued=false;if(destroying||restoring)return;if(SystemClock.elapsedRealtime()-lastViewportScrollAt<900L){viewportSaveQueued=true;root.postDelayed(this,900L);return;}scheduleSessionSave();}};
- private void scheduleViewportSave(){if(root==null||destroying||restoring)return;lastViewportScrollAt=SystemClock.elapsedRealtime();if(viewportSaveQueued)return;viewportSaveQueued=true;root.postDelayed(viewportSaveTask,900L);}
- void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,250L);}
+ private final Runnable viewportSaveTask=new Runnable(){@Override public void run(){viewportSaveQueued=false;if(destroying||restoring)return;long delay=DevicePerformancePolicy.viewportIdleDelay(stopped);long remaining=delay-(SystemClock.elapsedRealtime()-lastViewportScrollAt);if(remaining>0){viewportSaveQueued=true;root.postDelayed(this,remaining);return;}scheduleSessionSave();}};
+ private void scheduleViewportSave(){if(root==null||destroying||restoring)return;lastViewportScrollAt=SystemClock.elapsedRealtime();if(viewportSaveQueued)return;viewportSaveQueued=true;root.postDelayed(viewportSaveTask,DevicePerformancePolicy.viewportIdleDelay(stopped));}
+ void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,DevicePerformancePolicy.sessionSaveDelay(stopped));}
  void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){if(t.viewportDirty&&t.web!=null)captureViewport(t,t.web);org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
  @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){return recoverRenderer(t,v);}
  });
  w.setDownloadListener((url,userAgent,contentDisposition,mimeType,contentLength)->{if(t.web==w&&w==active&&!destroying)downloads().offer(w,url,userAgent,contentDisposition,mimeType,contentLength);});
- w.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}@Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){callback.invoke(origin,false,false);}@Override public boolean onCreateWindow(WebView v,boolean dialog,boolean gesture,Message resultMsg){return openPopup(t,v,gesture,resultMsg);}@Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams params){return chooseWebFile(v,cb,params);}public void onProgressChanged(WebView v,int p){if(!destroying&&t.web==v&&v==active&&t.securityError.isEmpty()){if(progress.getProgress()!=p)progress.setProgress(p);int visibility=p==100?View.INVISIBLE:View.VISIBLE;if(progress.getVisibility()!=visibility)progress.setVisibility(visibility);}}public void onReceivedTitle(WebView v,String title){if(!destroying&&t.web==v&&t.securityError.isEmpty()&&secureUrl(t.url)&&title!=null){if(!title.equals(t.title)){t.title=title;scheduleSessionSave();}}}});if(firstWebCreationMs<0)firstWebCreationMs=SystemClock.elapsedRealtime()-creationStarted;return w;}
+ w.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}@Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){callback.invoke(origin,false,false);}@Override public boolean onCreateWindow(WebView v,boolean dialog,boolean gesture,Message resultMsg){return openPopup(t,v,gesture,resultMsg);}@Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams params){return chooseWebFile(v,cb,params);}public void onProgressChanged(WebView v,int p){if(!stopped&&!destroying&&t.web==v&&v==active&&t.securityError.isEmpty()){if(progress.getProgress()!=p)progress.setProgress(p);int visibility=p==100?View.INVISIBLE:View.VISIBLE;if(progress.getVisibility()!=visibility)progress.setVisibility(visibility);}}public void onReceivedTitle(WebView v,String title){if(!destroying&&t.web==v&&t.securityError.isEmpty()&&secureUrl(t.url)&&title!=null){if(!title.equals(t.title)){t.title=title;scheduleSessionSave();}}}});if(firstWebCreationMs<0)firstWebCreationMs=SystemClock.elapsedRealtime()-creationStarted;return w;}
  boolean recoverRenderer(Tab t,WebView v){
      if(t.web!=v)return true;
      boolean wasActive=t==current;rendererStops++;
@@ -477,7 +477,19 @@ public class MainActivity extends Activity {
      if(!hasFocus){cancelFullscreenRehide();return;}
      if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
  }
- @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();}
+ @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;resumeForegroundSave();frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();syncForegroundProgress();}
+ private void resumeForegroundSave(){
+     if(root==null)return;
+     boolean pending=sessionSaveQueued||viewportSaveQueued;
+     root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);
+     sessionSaveQueued=false;viewportSaveQueued=false;
+     if(pending)scheduleSessionSave();
+ }
+ private void syncForegroundProgress(){
+     if(active==null||current==null||!current.securityError.isEmpty()||current.rendererLost||current.homeRequested){progress.setVisibility(View.INVISIBLE);return;}
+     int p=active.getProgress();if(progress.getProgress()!=p)progress.setProgress(p);
+     int visibility=p==100?View.INVISIBLE:View.VISIBLE;if(progress.getVisibility()!=visibility)progress.setVisibility(visibility);
+ }
  private static final Object COOKIE_FLUSH_LOCK=new Object();
  private static boolean cookieFlushRunning,cookieFlushPending;
  private static void requestCookieFlush(){
@@ -491,7 +503,7 @@ public class MainActivity extends Activity {
          }
      },"avrora-cookie-flush").start();
  }
- @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();applyEco();requestCookieFlush();super.onStop();}
+ @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);if(privateSweepScheduled&&!privateSweepCompleted){root.removeCallbacks(privateSweepTask);privateSweepScheduled=false;}cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
      return t!=null&&DevicePerformancePolicy.canReclaimBackground(
          t==current,t.web!=null,t.web==fileOwner||t==photoTab,t.loadStarted>=0,critical);
@@ -1039,8 +1051,8 @@ public class MainActivity extends Activity {
      try{journalVault.replace("history",Collections.emptyList());return true;}
      catch(Exception e){warnJournalVault();return false;}
  }
- private boolean privateSweepScheduled;
- private final Runnable privateSweepTask=()->{if(!destroying&&!isFinishing()&&!stopped)PrivateActivity.sweep();else privateSweepScheduled=false;};
+ private boolean privateSweepScheduled,privateSweepCompleted;
+ private final Runnable privateSweepTask=()->{if(!destroying&&!isFinishing()&&!stopped){PrivateActivity.sweep();privateSweepCompleted=true;}else privateSweepScheduled=false;};
  private void openPrivateWindow(){
      if(destroying||exitCleaning||isFinishing())return;
      if(!PrivateActivity.supported()){Toast.makeText(this,"Приватный профиль недоступен. Обновите Android System WebView.",Toast.LENGTH_LONG).show();return;}

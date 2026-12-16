@@ -89,7 +89,7 @@ final class PullRefreshWebView extends WebView {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(a.active==this)keyboardSwipe.observe(this,a.address,event);
+        if(a.active==this){if(event.getActionMasked()==MotionEvent.ACTION_DOWN)a.cancelPendingViewport(this);keyboardSwipe.observe(this,a.address,event);}
         if(a.dynamicChrome!=null)a.dynamicChrome.touch(this,event);
         return super.dispatchTouchEvent(event);
     }

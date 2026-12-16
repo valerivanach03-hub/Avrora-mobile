@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
  private void settleTabAnimation(WebView web){if(web==null)return;web.animate().cancel();if(web.getAlpha()!=1f)web.setAlpha(1f);}
  void select(Tab t){if(t==null||!pages.contains(t)||destroying||exitCleaning)return;if(current==t&&active!=null)return;cancelWebFile();revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost)applyShieldCosmetics(t,active,true);if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)saveSession();scheduleIdleHomeTrim();}
  private long selectionCounter;
- private int ramTier=2,heapClassMb,ecoReleased,memoryPressureLevel,memoryPressureEvents;
+ private int ramTier=2,heapClassMb,backgroundWebViewsReleased,memoryPressureLevel,memoryPressureEvents;
  private long totalRamBytes;
  private long memoryPressureUntil;
  private boolean webTimersPaused;
@@ -361,12 +361,12 @@ public class MainActivity extends Activity {
  }
  private String ecoProfileName(){int tier=effectiveRamTier();return !eco?"Выключен":tier==0?"Экономный":tier==1?"Сбалансированный":"Стандартный";}
  private void applyPreviewBudget(){int limit=previewLimit();if(previews.maxSize()!=limit)previews.resize(limit);}
- private void releaseEcoTab(Tab t){release(t);ecoReleased++;}
+ private void releaseBackgroundTab(Tab t){release(t);backgroundWebViewsReleased++;}
  private final Runnable idleHomeTrim=()->{
      if(!eco||stopped||destroying)return;
      // Only discard browser-generated home pages, never a live website in normal use.
      refreshMemoryProfile();Tab keep=null;if(effectiveRamTier()!=0)for(Tab t:pages)if(canTrimHome(t)&&(keep==null||t.lastSelected>keep.lastSelected))keep=t;
-     boolean changed=false;for(Tab t:pages)if(t!=keep&&canTrimHome(t)){releaseEcoTab(t);changed=true;}
+     boolean changed=false;for(Tab t:pages)if(t!=keep&&canTrimHome(t)){releaseBackgroundTab(t);changed=true;}
      if(changed)scheduleSessionSave();
  };
  private boolean canTrimHome(Tab t){return t!=current&&t.web!=null&&t.homeRequested&&t.url.isEmpty()&&t.securityError.isEmpty()&&t.web!=fileOwner&&t!=photoTab;}
@@ -458,20 +458,20 @@ public class MainActivity extends Activity {
  }
  @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
-     return t!=current&&t.web!=null&&t.web!=fileOwner&&t!=photoTab
-         &&(critical||t.loadStarted<0);
+     return t!=null&&DevicePerformancePolicy.canReclaimBackground(
+         t==current,t.web!=null,t.web==fileOwner||t==photoTab,t.loadStarted>=0,critical);
  }
  void trimBackground(boolean releaseWeb,boolean critical){
      previews.evictAll();clearWallpaperThumbs();if(quickAccess!=null)quickAccess.trimCache();wallpaperCssId=-1;cachedWallpaperCss="";clearHomeHtml();
      if(root!=null&&root.getBackground()!=photoDrawable){photoBackdrop=null;photoDrawable=null;photoBackdropId=-1;}
-     if(!eco||!releaseWeb)return;
+     if(!releaseWeb)return;
      // Keep the most recently used background website during moderate pressure
      // on normal-memory devices. Never reclaim the selected tab or file/photo work.
      Tab keep=null;
-     if(!critical&&ramTier!=0)for(Tab t:pages)
+     if(DevicePerformancePolicy.shouldKeepMostRecentBackground(effectiveRamTier(),critical))for(Tab t:pages)
          if(canReclaimBackground(t,false)&&!t.url.isEmpty()&&(keep==null||t.lastSelected>keep.lastSelected))keep=t;
      boolean changed=false;
-     for(Tab t:pages)if(t!=keep&&canReclaimBackground(t,critical)){releaseEcoTab(t);changed=true;}
+     for(Tab t:pages)if(t!=keep&&canReclaimBackground(t,critical)){releaseBackgroundTab(t);changed=true;}
      if(changed)saveSession();
  }
  @Override public void onTrimMemory(int level){
@@ -485,7 +485,7 @@ public class MainActivity extends Activity {
      boolean critical=level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE;
      if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW){
          noteMemoryPressure(critical);
-         trimBackground(critical||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,critical);
+         trimBackground(DevicePerformancePolicy.shouldTrimBackgroundWebViews(level),critical);
      }
  }
  @Override public void onLowMemory(){super.onLowMemory();noteMemoryPressure(true);trimBackground(true,true);}
@@ -1341,7 +1341,7 @@ public class MainActivity extends Activity {
      diagnosticRow(resources,"Кэш миниатюр обоев",String.format(java.util.Locale.US,"%.1f МБ",wallpaperThumbs.size()/1048576d),false);
      diagnosticRow(resources,"Давление на память",memoryPressureLevel==0?"Норма":memoryPressureLevel==1?"Повышенное":"Критическое",false);
      diagnosticRow(resources,"Сигналы нехватки памяти",Integer.toString(memoryPressureEvents),false);
-     diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(ecoReleased),false);
+     diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(backgroundWebViewsReleased),false);
      LinearLayout frames=settingsGroup(l,"Плавность интерфейса");
      diagnosticRow(frames,"Текущая частота экрана",frameStats.rate(),false);
      diagnosticRow(frames,"Бюджет кадра",frameStats.budget(),true);

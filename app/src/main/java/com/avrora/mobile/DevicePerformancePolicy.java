@@ -2,6 +2,11 @@ package com.avrora.mobile;
 
 /** Conservative resource budgets; no forced display mode or video-quality changes. */
 final class DevicePerformancePolicy {
+    static final int TRIM_MEMORY_RUNNING_LOW = 10;
+    static final int TRIM_MEMORY_RUNNING_CRITICAL = 15;
+    static final int TRIM_MEMORY_UI_HIDDEN = 20;
+    static final int TRIM_MEMORY_BACKGROUND = 40;
+
     private DevicePerformancePolicy(){}
     static int baseTier(boolean lowRam,int heapMb,long totalRamBytes){
         long mib=totalRamBytes/1048576L;
@@ -10,11 +15,25 @@ final class DevicePerformancePolicy {
         return 2;
     }
     static int effectiveTier(boolean eco,int base,int pressure){
-        return eco?Math.max(0,Math.min(2,base)-Math.max(0,Math.min(2,pressure))):2;
+        int normalTier=eco?Math.max(0,Math.min(2,base)):2;
+        int pressureTier=Math.max(0,Math.min(2,pressure));
+        return Math.max(0,normalTier-pressureTier);
     }
     static int previewLimit(int tier){return tier==0?4:tier==1?8:12;}
     static int previewWidth(int tier){return tier==0?160:tier==1?200:240;}
     static boolean shouldTrimHomes(int eligible,int tier){return eligible>(tier==0?0:1);}
+    static boolean canReclaimBackground(boolean current,boolean hasWebView,
+                                         boolean protectedWork,boolean loading,boolean critical){
+        return !current&&hasWebView&&!protectedWork&&(critical||!loading);
+    }
+    static boolean shouldKeepMostRecentBackground(int effectiveTier,boolean critical){
+        return !critical&&effectiveTier>0;
+    }
+    static boolean shouldTrimBackgroundWebViews(int trimLevel){
+        return trimLevel==TRIM_MEMORY_RUNNING_LOW
+            ||trimLevel==TRIM_MEMORY_RUNNING_CRITICAL
+            ||trimLevel>=TRIM_MEMORY_BACKGROUND;
+    }
     static long frameBudgetNs(float hz){
         if(Float.isNaN(hz)||Float.isInfinite(hz)||hz<=0)hz=60f;
         return Math.round(1000000000d/hz);

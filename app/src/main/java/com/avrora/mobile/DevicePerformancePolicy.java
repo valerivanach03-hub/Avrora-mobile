@@ -21,6 +21,13 @@ final class DevicePerformancePolicy {
     }
     static int previewLimit(int tier){return tier==0?4:tier==1?8:12;}
     static int previewWidth(int tier){return tier==0?160:tier==1?200:240;}
+    // Do not render software snapshots on routine switches under memory
+    // pressure. A user opening the tab picker may still request one.
+    static boolean shouldCapturePreview(boolean explicit,boolean cached,boolean sameGeneration,long ageMs,int tier,int pressure){
+        if(!explicit&&pressure>0)return false;
+        long reuseMs=explicit?800L:tier<=0?2400L:tier==1?1600L:800L;
+        return !cached||!sameGeneration||ageMs<0||ageMs>=reuseMs;
+    }
     static boolean shouldTrimHomes(int eligible,int tier){return eligible>(tier==0?0:1);}
     static boolean canReclaimBackground(boolean current,boolean hasWebView,
                                          boolean protectedWork,boolean loading,boolean critical){

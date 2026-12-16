@@ -19,6 +19,19 @@ final class DevicePerformancePolicy {
         int pressureTier=Math.max(0,Math.min(2,pressure));
         return Math.max(0,normalTier-pressureTier);
     }
+    // Android thermal severity: 2 moderate, 3 severe, 4+ critical or worse.
+    // Unknown/unsupported status is neutral; thermal state only affects
+    // optional browser work, never live website retention or media quality.
+    static int thermalPressure(int status){return status>=4?2:status>=2?1:0;}
+    static int adaptivePressure(int memory,int thermalStatus){
+        return Math.max(Math.max(0,Math.min(2,memory)),thermalPressure(thermalStatus));
+    }
+    static int optionalWorkTier(boolean eco,int base,int memory,int thermalStatus){
+        return effectiveTier(eco,base,adaptivePressure(memory,thermalStatus));
+    }
+    static boolean allowTabAnimation(boolean eco,boolean stopped,int memory,int thermalStatus){
+        return !eco&&!stopped&&adaptivePressure(memory,thermalStatus)==0;
+    }
     static int previewLimit(int tier){return tier==0?4:tier==1?8:12;}
     static int previewWidth(int tier){return tier==0?160:tier==1?200:240;}
     // Do not render software snapshots on routine switches under memory

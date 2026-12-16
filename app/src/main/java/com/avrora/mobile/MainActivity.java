@@ -160,16 +160,15 @@ public class MainActivity extends Activity {
      t.homeRequested=false;
  }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-     if(!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme())){
+     Uri uri=r.getUrl();
+     if(!BrowserSecurity.allowedResourceScheme(uri.getScheme())){
          return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
      }
      if(r.isForMainFrame())return null;
      if(!shouldFilterRequests(t)){networkDiagnostics.bypassed();return null;}
-     Uri uri=r.getUrl();
-     ShieldRules.ResourcePolicy policy=ShieldRules.resourcePolicy(uri.getHost());
-     boolean extra=ShieldFilterList.blocks(extraShieldHosts,uri.getHost());
-     if(!extra&&policy==ShieldRules.ResourcePolicy.ALLOW){networkDiagnostics.allowed();return null;}
-     if(extra||policy==ShieldRules.ResourcePolicy.BLOCK||ShieldRules.blockedResource(policy,uri.getPath())){
+     ShieldRules.ResourcePolicy policy=ShieldRules.resourcePolicy(uri.getHost(),extraShieldHosts);
+     if(policy==ShieldRules.ResourcePolicy.ALLOW){networkDiagnostics.allowed();return null;}
+     if(policy==ShieldRules.ResourcePolicy.BLOCK||ShieldRules.blockedResource(policy,uri.getPath())){
          networkDiagnostics.blocked();
          return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
      }

@@ -75,7 +75,10 @@ echo "Installed update verified: $EXPECTED_NAME ($EXPECTED_CODE)"
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am force-stop "$PACKAGE"
+adb logcat -c
 start_app encrypted-session-restart
+adb logcat -d -s AvroraSession:I '*:S' > build-smoke/session-integrity.log
+grep -Fq 'Encrypted session authenticated' build-smoke/session-integrity.log
 benchmark_ui current
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-before-tab-cycles.txt
 python3 tests/android-tabs-smoke.py verify

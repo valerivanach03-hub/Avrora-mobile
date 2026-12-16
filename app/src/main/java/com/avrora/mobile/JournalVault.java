@@ -67,17 +67,19 @@ final class JournalVault {
                     titles.put(entry.getKey().substring(6),entry.getValue());
             }
             next.put("titles",titles);
-            persist(next,true);
+            persist(next,true,true);
+            android.util.Log.i("AvroraJournal","Journal migration saved");
         }catch(Exception e){failed=true;throw e;}
     }
-    private void persist(JSONObject next,boolean migrating) throws Exception {
+    private void persist(JSONObject next,boolean migrating,boolean durable) throws Exception {
         String encoded=PREFIX+Base64.encodeToString(SessionCipher.encrypt(key(true),next.toString().getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
         SharedPreferences.Editor editor=prefs.edit().putString(STORAGE,encoded);
         if(migrating){
             editor.remove("history").remove("bookmarks");
             for(String k:prefs.getAll().keySet())if(k.startsWith("title:"))editor.remove(k);
-            if(!editor.commit())throw new java.io.IOException("Journal migration not saved");
-        }else editor.apply();
+        }
+        if(durable){if(!editor.commit())throw new java.io.IOException("Journal write not saved");}
+        else editor.apply();
         data=next;
     }
     void initialize() throws Exception {load();}
@@ -92,7 +94,7 @@ final class JournalVault {
     }
     void replace(String k,List<String> values) throws Exception {
         if(!listKey(k))throw new IllegalArgumentException("Invalid list");
-        JSONObject next=copy();next.put(k,new JSONArray(values));prune(next);persist(next,false);
+        JSONObject next=copy();next.put(k,new JSONArray(values));prune(next);persist(next,false,true);
     }
     void visit(String url,String title,boolean record) throws Exception {
         load();
@@ -106,6 +108,6 @@ final class JournalVault {
         JSONObject next=copy();
         if(reorder){history.remove(url);history.add(0,url);if(history.size()>200)history.remove(history.size()-1);next.put("history",new JSONArray(history));}
         if(changeTitle)next.getJSONObject("titles").put(url,value);
-        prune(next);persist(next,false);
+        prune(next);persist(next,false,false);
     }
 }

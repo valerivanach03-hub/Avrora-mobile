@@ -246,6 +246,16 @@ public class ShieldSmokeTest {
         timing.reset();
         timing.started("https://example.org/",620);
         expect(timing.dispatchMs()==-1&&timing.startMs()==-1,true,"cancelled command cannot receive later timing");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,false,false,0,0,2),false,"critical pressure avoids automatic preview");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,false,5000,1,1),false,"pressure avoids stale preview redraw on switch");
+        expect(DevicePerformancePolicy.shouldCapturePreview(true,false,false,0,0,2),true,"explicit tab picker may capture under pressure");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,true,2000,0,0),false,"economical tier reuses preview longer");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,true,2400,0,0),true,"economical preview expires");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,true,1200,1,0),false,"balanced tier reuses preview");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,true,800,2,0),true,"standard tier retains original refresh cadence");
+        expect(DevicePerformancePolicy.shouldCapturePreview(false,true,false,1,2,0),true,"new navigation invalidates cached preview");
+        expect(DevicePerformancePolicy.shouldCapturePreview(true,true,true,799,0,0),false,"explicit capture avoids duplicate fresh preview");
+        expect(DevicePerformancePolicy.shouldCapturePreview(true,true,true,800,0,0),true,"explicit tab picker preserves original refresh interval");
         expect(DevicePerformancePolicy.shouldTrimHomes(0,0),false,"no idle work on empty background");
         expect(DevicePerformancePolicy.shouldTrimHomes(1,0),true,"economical tier releases idle home");
         expect(DevicePerformancePolicy.shouldTrimHomes(1,1),false,"balanced tier retains one idle home");

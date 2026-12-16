@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
  }
  String shieldHost(String url){try{return ShieldRules.host(Uri.parse(url==null?"":url).getHost());}catch(RuntimeException e){return "";}}
  String shieldOverlayScript;
- String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try(InputStream in=getAssets().open("shield_overlay.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);shieldOverlayScript=out.toString("UTF-8");}catch(IOException e){shieldOverlayScript="";}return shieldOverlayScript;}
+ String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try{shieldOverlayScript=SecurityAssets.verifiedScript(getAssets(),"shield_overlay.js");}catch(IOException|RuntimeException e){shieldOverlayScript="";Toast.makeText(this,"Целостность скрипта Shield не подтверждена. Используйте официальный APK.",Toast.LENGTH_LONG).show();}return shieldOverlayScript;}
  private final String[] cosmeticScripts=new String[8];
  private String fingerprintSource;
  private boolean fingerprintUnavailable;
@@ -265,13 +265,16 @@ public class MainActivity extends Activity {
          if(!antiFingerprint)return;
          if(!supportsFingerprint()){fingerprintUnavailable=true;return;}
          if(fingerprintSource==null){
-             try(InputStream in=getAssets().open("privacy_fingerprint.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                 byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
-                 fingerprintSource=out.toString("UTF-8");
+             if(fingerprintUnavailable)return;
+             try{fingerprintSource=SecurityAssets.verifiedScript(getAssets(),"privacy_fingerprint.js");}
+             catch(IOException|RuntimeException e){
+                 fingerprintUnavailable=true;
+                 Toast.makeText(this,"Целостность скрипта приватности не подтверждена.",Toast.LENGTH_LONG).show();
+                 return;
              }
          }
          tab.fingerprintScript=androidx.webkit.WebViewCompat.addDocumentStartJavaScript(tab.web,fingerprintSource,Collections.singleton("*"));
-     }catch(IOException|RuntimeException|LinkageError e){fingerprintUnavailable=true;}
+     }catch(RuntimeException|LinkageError e){fingerprintUnavailable=true;}
  }
  void applyShieldCosmetics(Tab t,WebView v){applyShieldCosmetics(t,v,false);}
  private void applyShieldCosmetics(Tab t,WebView v,boolean warmSelection){

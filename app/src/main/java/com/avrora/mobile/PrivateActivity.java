@@ -89,9 +89,11 @@ public final class PrivateActivity extends Activity {
             s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
             if(android.os.Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);
             if(prefs.getBoolean("privacy_anti_fingerprint",false)&&WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
-                try(InputStream in=getAssets().open("privacy_fingerprint.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                    byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
-                    WebViewCompat.addDocumentStartJavaScript(web,out.toString("UTF-8"),Collections.singleton("*"));
+                try{
+                    String verified=SecurityAssets.verifiedScript(getAssets(),"privacy_fingerprint.js");
+                    WebViewCompat.addDocumentStartJavaScript(web,verified,Collections.singleton("*"));
+                }catch(IOException|RuntimeException e){
+                    Toast.makeText(this,"Целостность скрипта приватности не подтверждена.",Toast.LENGTH_LONG).show();
                 }
             }
             final boolean filter=prefs.getBoolean("shield",true);
@@ -101,6 +103,8 @@ public final class PrivateActivity extends Activity {
                 @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
                 @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                    if(!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme()))
+                        return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     if(!r.isForMainFrame()&&filter&&ShieldRules.blockedRequest(r.getUrl().getHost(),r.getUrl().getPath()))
                         return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     return null;

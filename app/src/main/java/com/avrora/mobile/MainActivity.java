@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(accentText());b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);antiFingerprint=prefs.getBoolean("privacy_anti_fingerprint",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+ public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);WebView.setWebContentsDebuggingEnabled(false);AvroraUpdater.warnIfUnofficial(this);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);sessionVault=new SessionVault(prefs,SESSION);journalVault=new JournalVault(prefs);try{journalVault.initialize();}catch(Exception e){warnJournalVault();}recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);antiFingerprint=prefs.getBoolean("privacy_anti_fingerprint",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
      boolean keyboard=false,barsVisible=false;
      if(Build.VERSION.SDK_INT>=30){
          int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
@@ -97,10 +97,17 @@ public class MainActivity extends Activity {
  
  boolean secureUrl(String u){return BrowserSecurity.validHttps(u);}
  String safeUrl(String u){return secureUrl(u)?u:"";}
+ private SessionVault sessionVault;
+ private boolean sessionVaultWarning;
+ private void warnSessionVault(){
+     if(sessionVaultWarning)return;
+     sessionVaultWarning=true;
+     Toast.makeText(this,"Не удалось открыть или защитить сохранённую сессию. Старые данные не удалены.",Toast.LENGTH_LONG).show();
+ }
  private boolean sessionSaveQueued;
  private final Runnable sessionSaveTask=()->{sessionSaveQueued=false;saveSession();};
  void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,250L);}
- void saveSession(){if(root!=null)root.removeCallbacks(sessionSaveTask);sessionSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);if(!serialized.equals(prefs.getString(SESSION,""))||selected!=prefs.getInt("session_selected",-1))prefs.edit().putString(SESSION,serialized).putInt("session_selected",selected).apply();}catch(org.json.JSONException ignored){}}
+ void saveSession(){if(root!=null)root.removeCallbacks(sessionSaveTask);sessionSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
      if(value==null){value=safeUrl(raw);checked.put(raw,value);}
@@ -111,7 +118,7 @@ public class MainActivity extends Activity {
      long started=SystemClock.elapsedRealtime();
      int storedSelection=prefs.getInt("session_selected",0),selected=-1;
      try{
-         org.json.JSONArray a=new org.json.JSONArray(prefs.getString(SESSION,"[]"));
+         org.json.JSONArray a=new org.json.JSONArray(sessionVault.read());
          // URLs shared by restored tabs and their back stacks need validation only once.
          HashMap<String,String> checked=new HashMap<>();
          for(int i=0;i<Math.min(MAX_TABS,a.length());i++){
@@ -128,7 +135,7 @@ public class MainActivity extends Activity {
              if(i==storedSelection)selected=pages.size();
              pages.add(t);
          }
-     }catch(Exception ignored){pages.clear();selected=-1;}
+     }catch(Exception e){pages.clear();selected=-1;warnSessionVault();}
      if(pages.isEmpty())pages.add(new Tab());
      int index=selected>=0?selected:Math.max(0,Math.min(pages.size()-1,storedSelection));
      restoredTabCount=pages.size();restoreMetadataMs=SystemClock.elapsedRealtime()-started;
@@ -137,7 +144,7 @@ public class MainActivity extends Activity {
      scheduleSessionSave();
  }
  void newTab(){if(pages.size()>=MAX_TABS){Toast.makeText(this,"Открыто 40 вкладок. Закройте ненужные.",Toast.LENGTH_SHORT).show();return;}Tab t=new Tab();pages.add(t);select(t);}
- WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
+ WebView createWeb(final Tab t){long creationStarted=SystemClock.elapsedRealtime();WebView w=new PullRefreshWebView(this);t.web=w;t.webPaused=false;t.cosmeticBackground=false;t.cosmeticPolicy=-1;t.cosmeticGeneration=-1L;t.cosmeticUrl="";w.setBackgroundColor(bg);t.webBackground=bg;WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
@@ -149,6 +156,9 @@ public class MainActivity extends Activity {
      t.homeRequested=false;
  }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+     if(!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme())){
+         return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+     }
      if(r.isForMainFrame())return null;
      if(!shouldFilterRequests(t)){networkDiagnostics.bypassed();return null;}
      Uri uri=r.getUrl();
@@ -250,7 +260,7 @@ public class MainActivity extends Activity {
  }
  String shieldHost(String url){try{return ShieldRules.host(Uri.parse(url==null?"":url).getHost());}catch(RuntimeException e){return "";}}
  String shieldOverlayScript;
- String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try(InputStream in=getAssets().open("shield_overlay.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);shieldOverlayScript=out.toString("UTF-8");}catch(IOException e){shieldOverlayScript="";}return shieldOverlayScript;}
+ String overlayScript(){if(shieldOverlayScript!=null)return shieldOverlayScript;try{shieldOverlayScript=SecurityAssets.verifiedScript(getAssets(),"shield_overlay.js");}catch(IOException|RuntimeException e){shieldOverlayScript="";Toast.makeText(this,"Целостность скрипта Shield не подтверждена. Используйте официальный APK.",Toast.LENGTH_LONG).show();}return shieldOverlayScript;}
  private final String[] cosmeticScripts=new String[8];
  private String fingerprintSource;
  private boolean fingerprintUnavailable;
@@ -265,13 +275,16 @@ public class MainActivity extends Activity {
          if(!antiFingerprint)return;
          if(!supportsFingerprint()){fingerprintUnavailable=true;return;}
          if(fingerprintSource==null){
-             try(InputStream in=getAssets().open("privacy_fingerprint.js");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                 byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
-                 fingerprintSource=out.toString("UTF-8");
+             if(fingerprintUnavailable)return;
+             try{fingerprintSource=SecurityAssets.verifiedScript(getAssets(),"privacy_fingerprint.js");}
+             catch(IOException|RuntimeException e){
+                 fingerprintUnavailable=true;
+                 Toast.makeText(this,"Целостность скрипта приватности не подтверждена.",Toast.LENGTH_LONG).show();
+                 return;
              }
          }
          tab.fingerprintScript=androidx.webkit.WebViewCompat.addDocumentStartJavaScript(tab.web,fingerprintSource,Collections.singleton("*"));
-     }catch(IOException|RuntimeException|LinkageError e){fingerprintUnavailable=true;}
+     }catch(RuntimeException|LinkageError e){fingerprintUnavailable=true;}
  }
  void applyShieldCosmetics(Tab t,WebView v){applyShieldCosmetics(t,v,false);}
  private void applyShieldCosmetics(Tab t,WebView v,boolean warmSelection){
@@ -300,7 +313,7 @@ public class MainActivity extends Activity {
  }
  boolean openPopup(Tab source,WebView view,boolean gesture,Message message){
      if(destroying||source.web!=view||view!=active||message==null||!(message.obj instanceof WebView.WebViewTransport)||pages.size()>=MAX_TABS)return false;
-     if(!gesture&&sitePopups(source.url)){popupBlocked.incrementAndGet();return false;}
+     if(!BrowserSecurity.allowPopup(gesture,secureUrl(source.url)&&source.securityError.isEmpty())){popupBlocked.incrementAndGet();return false;}
      long now=SystemClock.elapsedRealtime();if(sitePopups(source.url)&&now-lastPopupTime<1000){popupBlocked.incrementAndGet();return false;}lastPopupTime=now;
      Tab tab=new Tab();tab.openerId=source.id;tab.quickRevision=quick().revision();pages.add(tab);
      WebView child=createWeb(tab);
@@ -443,13 +456,13 @@ public class MainActivity extends Activity {
          }
      },"avrora-cookie-flush").start();
  }
- @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();pruneLegacyTitles();applyEco();requestCookieFlush();super.onStop();}
+ @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();saveSession();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
      return t!=current&&t.web!=null&&t.web!=fileOwner&&t!=photoTab
          &&(critical||t.loadStarted<0);
  }
  void trimBackground(boolean releaseWeb,boolean critical){
-     previews.evictAll();clearWallpaperThumbs();if(quickAccess!=null)quickAccess.trimCache();wallpaperCssId=-1;cachedWallpaperCss="";clearHomeHtml();historyItems=null;bookmarkItems=null;
+     previews.evictAll();clearWallpaperThumbs();if(quickAccess!=null)quickAccess.trimCache();wallpaperCssId=-1;cachedWallpaperCss="";clearHomeHtml();
      if(root!=null&&root.getBackground()!=photoDrawable){photoBackdrop=null;photoDrawable=null;photoBackdropId=-1;}
      if(!eco||!releaseWeb)return;
      // Keep the most recently used background website during moderate pressure
@@ -776,67 +789,31 @@ public class MainActivity extends Activity {
      ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();
      saveSession();
  }
- void save(String k,String u){if(u==null||!u.startsWith("https://")||("history".equals(k)&&!recordHistory))return;ArrayList<String> a=items(k);if(!a.isEmpty()&&u.equals(a.get(0)))return;a.remove(u);a.add(0,u);String evicted=a.size()>200?a.remove(a.size()-1):null;android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",a));if(evicted!=null)removeUnusedTitle(edit,k,evicted,a);edit.apply();} ArrayList<String> items(String k){
-     if("history".equals(k)||"bookmarks".equals(k))return new ArrayList<>(readItems(k));
-     String raw=prefs.getString(k,"");return raw.isEmpty()?new ArrayList<>():new ArrayList<>(Arrays.asList(raw.split("\n")));
+ private JournalVault journalVault;
+ private boolean journalVaultWarning;
+ private void warnJournalVault(){
+     if(journalVaultWarning)return;
+     journalVaultWarning=true;
+     Toast.makeText(this,"Защищённое хранилище истории недоступно. Данные не удалены.",Toast.LENGTH_LONG).show();
+ }
+ void save(String k,String u){
+     if(!secureUrl(u)||("history".equals(k)&&!recordHistory))return;
+     try{
+         ArrayList<String> entries=journalVault.items(k);
+         if(!entries.isEmpty()&&u.equals(entries.get(0)))return;
+         entries.remove(u);entries.add(0,u);if(entries.size()>200)entries.remove(entries.size()-1);
+         journalVault.replace(k,entries);
+     }catch(Exception e){warnJournalVault();}
+ }
+ ArrayList<String> items(String k){
+     try{return journalVault.items(k);}catch(Exception e){warnJournalVault();return new ArrayList<>();}
  }
  private void recordVisit(String url,String title){
-     if(exitCleaning||destroying)return;
-     // Keep the journal and its title in one preference transaction.
-     // When recording is off, consult the existing bookmark snapshot without copying it.
-     if(!recordHistory){
-         List<String> bookmarks=readItems("bookmarks");
-         if(bookmarks.contains(url))rememberPageTitle(url,title);
-         return;
-     }
-     List<String> before=readItems("history");
-     boolean reorder=before.isEmpty()||!url.equals(before.get(0));
-     String value=title==null?"":title.substring(0,Math.min(title.length(),512));
-     String key="title:"+url;
-     boolean titleChanged=!value.isEmpty()&&!value.equals(prefs.getString(key,""));
-     if(!reorder&&!titleChanged)return;
-     android.content.SharedPreferences.Editor edit=prefs.edit();
-     if(reorder){
-         ArrayList<String> next=new ArrayList<>(before);next.remove(url);next.add(0,url);
-         if(next.size()>200){String evicted=next.remove(next.size()-1);if(!readItems("bookmarks").contains(evicted))edit.remove("title:"+evicted);}
-         edit.putString("history",android.text.TextUtils.join("\n",next));historyItems=null;
-     }
-     if(titleChanged)edit.putString(key,value);
-     edit.apply();
+     if(exitCleaning||destroying||!secureUrl(url))return;
+     try{journalVault.visit(url,title,recordHistory);}catch(Exception e){warnJournalVault();}
  }
- private List<String> readItems(String k){
-     String raw=prefs.getString(k,"");
-     if(raw.isEmpty()){if("history".equals(k))historyItems=null;else bookmarkItems=null;return Collections.emptyList();}
-     if(raw.length()>262144){if("history".equals(k))historyItems=null;else bookmarkItems=null;return Arrays.asList(raw.split("\n"));}
-     ListSnapshot snapshot="history".equals(k)?historyItems:bookmarkItems;
-     if(snapshot==null||!raw.equals(snapshot.raw)){
-         snapshot=new ListSnapshot(raw);if("history".equals(k))historyItems=snapshot;else bookmarkItems=snapshot;
-     }
-     return snapshot.entries;
- }
- private static final class ListSnapshot {final String raw;final List<String> entries;ListSnapshot(String raw){this.raw=raw;entries=Arrays.asList(raw.split("\n"));}}
- private ListSnapshot historyItems,bookmarkItems;
- private void rememberPageTitle(String url,String title){
-     if(title==null||title.isEmpty())return;
-     String value=title.substring(0,Math.min(title.length(),512));
-     String key="title:"+url;
-     if(!value.equals(prefs.getString(key,"")))prefs.edit().putString(key,value).apply();
- }
- private void removeUnusedTitle(android.content.SharedPreferences.Editor edit,String changed,String url,List<String> remaining){
-     if(!"history".equals(changed)&&!"bookmarks".equals(changed))return;
-     String other="history".equals(changed)?"bookmarks":"history";
-     if(!remaining.contains(url)&&!items(other).contains(url))edit.remove("title:"+url);
- }
- private void removeOrphanTitles(android.content.SharedPreferences.Editor edit,List<String> history,List<String> bookmarks){
-     HashSet<String> retained=new HashSet<>(history);retained.addAll(bookmarks);
-     for(String key:prefs.getAll().keySet())if(key.startsWith("title:")&&!retained.contains(key.substring(6)))edit.remove(key);
- }
- private void pruneLegacyTitles(){
-     // One migration per installation, away from cold-start rendering.
-     if(prefs.getBoolean("title_retention_v2",false))return;
-     android.content.SharedPreferences.Editor edit=prefs.edit();
-     removeOrphanTitles(edit,items("history"),items("bookmarks"));
-     edit.putBoolean("title_retention_v2",true).apply();
+ private String savedTitle(String url,String fallback){
+     try{return journalVault.title(url,fallback);}catch(Exception e){warnJournalVault();return fallback;}
  }
 
  private void captureOnSwitch(Tab t){if(t==null)return;long now=SystemClock.elapsedRealtime();if(t.previewGeneration==t.navigationGeneration&&now-t.previewCapturedAt<800L&&previews.get(t)!=null)return;capture(t);}
@@ -845,10 +822,7 @@ public class MainActivity extends Activity {
  String site(String u){if(u==null)return "Стартовая страница";String h=Uri.parse(u).getHost();return h==null?"Стартовая страница":h.startsWith("www.")?h.substring(4):h;}
  void confirmClearHistory(Dialog parent){
      AlertDialog confirm=new AlertDialog.Builder(this,dialogTheme()).setTitle("Очистить историю?").setMessage("Все записи истории посещений будут удалены. Закладки, открытые вкладки, cookies и кэш останутся. Отменить удаление нельзя.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(x,y)->{
-         java.util.HashSet<String> bookmarks=new java.util.HashSet<>(items("bookmarks"));
-         android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");
-         for(String key:prefs.getAll().keySet())if(key.startsWith("title:")&&!bookmarks.contains(key.substring(6)))edit.remove(key);
-         edit.apply();historyItems=null;
+         if(!clearHistoryJournal())return;
          parent.dismiss();showList("history","История");
          Toast.makeText(this,"История очищена",Toast.LENGTH_SHORT).show();
      }).create();
@@ -868,7 +842,7 @@ public class MainActivity extends Activity {
          row.setTag(this);row.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
      }
      void bind(String url,Runnable open,Runnable delete){
-         String host=site(url);name.setText(prefs.getString("title:"+url,host));domain.setText(host);
+         String host=site(url);name.setText(savedTitle(url,host));domain.setText(host);
          info.setOnClickListener(v->open.run());remove.setOnClickListener(v->delete.run());
      }
  }
@@ -910,7 +884,7 @@ public class MainActivity extends Activity {
                  View child=list.getChildAt(0);int offset=child==null?0:child.getTop();
                  String anchor=first>=0&&first<entries.size()?entries.get(first):null;
                  ArrayList<String> latest=items(k);latest.remove(url);
-                 android.content.SharedPreferences.Editor edit=prefs.edit().putString(k,android.text.TextUtils.join("\n",latest));removeUnusedTitle(edit,k,url,latest);edit.apply();
+                 try{journalVault.replace(k,latest);}catch(Exception e){warnJournalVault();return;}
                  entries.clear();entries.addAll(latest);notifyDataSetChanged();updateEmpty.run();
                  if(!entries.isEmpty()){int index=entries.indexOf(anchor);list.setSelectionFromTop(index>=0?index:Math.max(0,Math.min(first,entries.size()-1)),offset);}
              });
@@ -1006,9 +980,9 @@ public class MainActivity extends Activity {
      web.clearCache(true);
      return true;
  }
- private void clearHistoryJournal(){
-     android.content.SharedPreferences.Editor edit=prefs.edit().remove("history");
-     removeOrphanTitles(edit,Collections.emptyList(),items("bookmarks"));edit.apply();historyItems=null;
+ private boolean clearHistoryJournal(){
+     try{journalVault.replace("history",Collections.emptyList());return true;}
+     catch(Exception e){warnJournalVault();return false;}
  }
  private boolean privateSweepScheduled;
  private final Runnable privateSweepTask=()->{if(!destroying&&!isFinishing()&&!stopped)PrivateActivity.sweep();else privateSweepScheduled=false;};
@@ -1032,7 +1006,7 @@ public class MainActivity extends Activity {
          new android.app.AlertDialog.Builder(this).setTitle("Очистить журнал истории?")
              .setMessage("Список посещений будет удалён. Открытые вкладки и их история переходов останутся.")
              .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(dialog,which)->{
-                 clearHistoryJournal();Toast.makeText(this,"Журнал истории очищен",Toast.LENGTH_SHORT).show();
+                 if(clearHistoryJournal())Toast.makeText(this,"Журнал истории очищен",Toast.LENGTH_SHORT).show();
              }).show();
      });
      TextView note=label("Отключение журнала не является режимом инкогнито: адреса открытых вкладок, история переходов, cookies и данные сайтов сохраняются. Ранее записанная история удаляется отдельно.",13,muted);
@@ -1174,12 +1148,13 @@ public class MainActivity extends Activity {
      // Journal, cached resources, cookies, WebStorage and tab back history
      // are independent. Never delete bookmarks, downloads or open tabs.
      cleanerBusy=true;
-     if(selected[0])clearHistoryJournal();
+     boolean journalOk=!selected[0]||clearHistoryJournal();
      boolean cacheOk=!selected[1]||clearResourceCache();
      if(selected[3])WebStorage.getInstance().deleteAllData();
      if(selected[4])clearTabNavigationHistory(true);
      if(selected[0]||selected[1]||selected[4])previews.evictAll();
      String status="Выбранная очистка выполнена";
+     if(!journalOk)status+="; очистка истории не подтверждена";
      if(!cacheOk)status+="; кэш недоступен";
      if(selected[3])status+="; удаление хранилищ запрошено";
      final String message=status;
@@ -1702,5 +1677,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;historyItems=null;bookmarkItems=null;pages.clear();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;pages.clear();active=null;current=null;super.onDestroy();}
 }

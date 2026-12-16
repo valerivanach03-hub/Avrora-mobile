@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
  android.graphics.drawable.RippleDrawable chromeRipple(){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2255d6d5),null,rounded(Color.WHITE,24));}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);if("‹›⌂☰→".contains(s)&&s.length()==1){b.setText("");b.setCompoundDrawables(null,null,null,null);b.setForeground(new Glyph(s));}b.setTextColor(accentText());b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3355d6d5),rounded(panel,14),null));b.setTextSize(20);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(10),0,dp(10),0);b.setOnClickListener(v->r.run());return b;}
  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setBackgroundColor(bg);return l;}
- public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);WebView.setWebContentsDebuggingEnabled(false);AvroraUpdater.warnIfUnofficial(this);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);antiFingerprint=prefs.getBoolean("privacy_anti_fingerprint",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
+ public void onCreate(Bundle b){activityStarted=SystemClock.elapsedRealtime();super.onCreate(b);WebView.setWebContentsDebuggingEnabled(false);AvroraUpdater.warnIfUnofficial(this);if(Build.VERSION.SDK_INT>=33)unregisterSystemBack=SystemBackApi33.register(this);prefs=getSharedPreferences("avrora",0);sessionVault=new SessionVault(prefs,SESSION);recordHistory=prefs.getBoolean("privacy_record_history",true);cleanEnteredLinks=prefs.getBoolean("privacy_clean_links",false);antiFingerprint=prefs.getBoolean("privacy_anti_fingerprint",false);allowSiteFiles=prefs.getBoolean("privacy_site_files",true);blockedFileOrigins=SitePermissionPolicy.normalized(prefs.getStringSet("privacy_blocked_file_origins",Collections.emptySet()));acceptSiteCookies=prefs.getBoolean("privacy_accept_cookies",true);CookieManager.getInstance().setAcceptCookie(acceptSiteCookies);autoCleanEnabled=prefs.getBoolean("privacy_auto_clean",false);autoCleanMask=AutoCleanPolicy.sanitize(prefs.getInt("privacy_auto_mask",0));loadExtraShieldHosts();siteDisabled=SiteProtection.decode(prefs.getStringSet("shield_site_disabled",Collections.emptySet()));int theme=prefs.getInt("theme",0);if(theme==1){theme=0;prefs.edit().putInt("theme",0).apply();}if(theme==2){bg=Color.BLACK;panel=0xff080d0f;line=0xff182326;fg=0xffe4edef;}shield=prefs.getBoolean("shield",true);shieldPopups=prefs.getBoolean("shield_popups",true);shieldCosmetic=prefs.getBoolean("shield_cosmetic",true);shieldExceptions=Collections.unmodifiableSet(new HashSet<>(prefs.getStringSet("shield_exceptions",Collections.emptySet())));eco=prefs.getBoolean("eco",true);initEcoProfile();dynamicNavigation=prefs.getBoolean("dynamic_navigation",true);fullScreen=prefs.getBoolean("full_screen",false);getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);getWindow().getDecorView().setSystemUiVisibility(0);root.setOnApplyWindowInsetsListener((v,insets)->{
      boolean keyboard=false,barsVisible=false;
      if(Build.VERSION.SDK_INT>=30){
          int types=WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(fullScreen?WindowInsets.Type.captionBar():WindowInsets.Type.systemBars());
@@ -97,10 +97,17 @@ public class MainActivity extends Activity {
  
  boolean secureUrl(String u){return BrowserSecurity.validHttps(u);}
  String safeUrl(String u){return secureUrl(u)?u:"";}
+ private SessionVault sessionVault;
+ private boolean sessionVaultWarning;
+ private void warnSessionVault(){
+     if(sessionVaultWarning)return;
+     sessionVaultWarning=true;
+     Toast.makeText(this,"Не удалось открыть или защитить сохранённую сессию. Старые данные не удалены.",Toast.LENGTH_LONG).show();
+ }
  private boolean sessionSaveQueued;
  private final Runnable sessionSaveTask=()->{sessionSaveQueued=false;saveSession();};
  void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,250L);}
- void saveSession(){if(root!=null)root.removeCallbacks(sessionSaveTask);sessionSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);if(!serialized.equals(prefs.getString(SESSION,""))||selected!=prefs.getInt("session_selected",-1))prefs.edit().putString(SESSION,serialized).putInt("session_selected",selected).apply();}catch(org.json.JSONException ignored){}}
+ void saveSession(){if(root!=null)root.removeCallbacks(sessionSaveTask);sessionSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
      if(value==null){value=safeUrl(raw);checked.put(raw,value);}
@@ -111,7 +118,7 @@ public class MainActivity extends Activity {
      long started=SystemClock.elapsedRealtime();
      int storedSelection=prefs.getInt("session_selected",0),selected=-1;
      try{
-         org.json.JSONArray a=new org.json.JSONArray(prefs.getString(SESSION,"[]"));
+         org.json.JSONArray a=new org.json.JSONArray(sessionVault.read());
          // URLs shared by restored tabs and their back stacks need validation only once.
          HashMap<String,String> checked=new HashMap<>();
          for(int i=0;i<Math.min(MAX_TABS,a.length());i++){
@@ -128,7 +135,7 @@ public class MainActivity extends Activity {
              if(i==storedSelection)selected=pages.size();
              pages.add(t);
          }
-     }catch(Exception ignored){pages.clear();selected=-1;}
+     }catch(Exception e){pages.clear();selected=-1;warnSessionVault();}
      if(pages.isEmpty())pages.add(new Tab());
      int index=selected>=0?selected:Math.max(0,Math.min(pages.size()-1,storedSelection));
      restoredTabCount=pages.size();restoreMetadataMs=SystemClock.elapsedRealtime()-started;

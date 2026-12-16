@@ -19,7 +19,7 @@ final class JournalVault {
     private final SharedPreferences prefs;
     private SecretKey key;
     private JSONObject data;
-    private boolean failed;
+    private boolean failed,dirty;
 
     JournalVault(SharedPreferences prefs){this.prefs=prefs;}
 
@@ -80,12 +80,35 @@ final class JournalVault {
         }
         if(durable){if(!editor.commit())throw new java.io.IOException("Journal write not saved");}
         else editor.apply();
-        data=next;
+        data=next;dirty=false;
+    }
+    // Legacy plaintext must migrate immediately. Only an already encrypted
+    // snapshot can wait until the first layout or an earlier journal operation.
+    boolean hasEncryptedSnapshot(){
+        try{
+            String raw=prefs.getString(STORAGE,null);
+            return raw!=null&&raw.startsWith(PREFIX);
+        }catch(RuntimeException e){return false;}
     }
     void initialize() throws Exception {load();}
     ArrayList<String> items(String k) throws Exception {load();return entries(data,k);}
     String title(String url,String fallback) throws Exception {load();return data.getJSONObject("titles").optString(url,fallback);}
-    private JSONObject copy() throws Exception {load();return new JSONObject(data.toString());}
+    private JSONObject copy() throws Exception {
+        load();
+        // Copy the known schema without serializing and parsing the entire journal.
+        JSONObject next=new JSONObject();
+        next.put("history",new JSONArray(entries(data,"history")));
+        next.put("bookmarks",new JSONArray(entries(data,"bookmarks")));
+        JSONObject source=data.getJSONObject("titles"),titles=new JSONObject();
+        Iterator<String> keys=source.keys();
+        while(keys.hasNext()){String k=keys.next();titles.put(k,source.get(k));}
+        next.put("titles",titles);
+        return next;
+    }
+    boolean hasPendingVisits(){return dirty;}
+    void flushVisits() throws Exception {
+        if(dirty)persist(data,false,false);
+    }
     private void prune(JSONObject next) throws Exception {
         Set<String> retained=new HashSet<>(entries(next,"history"));retained.addAll(entries(next,"bookmarks"));
         JSONObject titles=next.getJSONObject("titles");
@@ -96,18 +119,18 @@ final class JournalVault {
         if(!listKey(k))throw new IllegalArgumentException("Invalid list");
         JSONObject next=copy();next.put(k,new JSONArray(values));prune(next);persist(next,false,true);
     }
-    void visit(String url,String title,boolean record) throws Exception {
+    boolean visit(String url,String title,boolean record) throws Exception {
         load();
         ArrayList<String> history=entries(data,"history");
         ArrayList<String> bookmarks=entries(data,"bookmarks");
-        if(!record&&!bookmarks.contains(url))return;
+        if(!record&&!bookmarks.contains(url))return false;
         String value=title==null?"":title.substring(0,Math.min(title.length(),512));
         boolean changeTitle=!value.isEmpty()&&!value.equals(data.getJSONObject("titles").optString(url,""));
         boolean reorder=record&&(history.isEmpty()||!url.equals(history.get(0)));
-        if(!reorder&&!changeTitle)return;
+        if(!reorder&&!changeTitle)return false;
         JSONObject next=copy();
         if(reorder){history.remove(url);history.add(0,url);if(history.size()>200)history.remove(history.size()-1);next.put("history",new JSONArray(history));}
         if(changeTitle)next.getJSONObject("titles").put(url,value);
-        prune(next);persist(next,false,false);
+        prune(next);data=next;dirty=true;return true;
     }
 }

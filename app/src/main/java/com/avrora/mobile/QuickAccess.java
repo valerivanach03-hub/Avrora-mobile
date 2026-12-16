@@ -42,7 +42,7 @@ final class QuickAccess {
         new Preset("GitHub","https://github.com","GH",0xff24292f,"Поиск и другое")
     };
     QuickAccess(MainActivity activity){a=activity;}
-    static String host(String url){try{String h=Uri.parse(url).getHost();return h==null?"":h.toLowerCase(Locale.ROOT).replaceFirst("^www[.]","");}catch(Exception e){return "";}}
+    static String host(String url){try{String h=Uri.parse(url).getHost();if(h==null)return "";h=h.toLowerCase(Locale.ROOT);return h.startsWith("www.")?h.substring(4):h;}catch(Exception e){return "";}}
     static String normalized(String raw){
         if(raw==null)return null;String s=raw.trim();if(s.length()==0||s.length()>2048)return null;
         if(!s.contains("://"))s="https://"+s;
@@ -53,7 +53,7 @@ final class QuickAccess {
     static String identity(String url){String n=normalized(url);return n==null?url:n;}
     static Preset preset(String url){
         String h=host(url);
-        if(h.equals("yandex.ru")&&Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().startsWith("/maps"))return CATALOG[16];
+        if(h.equals("yandex.ru")){String path=Uri.parse(url).getPath();if(path!=null&&path.startsWith("/maps"))return CATALOG[16];}
         for(Preset p:CATALOG)if(h.equals(p.host)&&!p.mark.equals("MAP"))return p;
         return null;
     }

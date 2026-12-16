@@ -2,7 +2,7 @@ name: Performance development checks
 
 on:
   push:
-    branches: [performance-next, shield-next, privacy-next, download-next]
+    branches: [performance-next, shield-next, privacy-next, download-next, feature/performance-5.0-stage-1]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
       - name: Test Shield, network policy and performance helpers
         run: |
           mkdir -p "$RUNNER_TEMP/avrora-performance-test"
-          javac -d "$RUNNER_TEMP/avrora-performance-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java app/src/main/java/com/avrora/mobile/ReleaseNotes.java app/src/main/java/com/avrora/mobile/DownloadStatus.java app/src/main/java/com/avrora/mobile/DownloadRate.java tests/ShieldSmokeTest.java
+          javac -d "$RUNNER_TEMP/avrora-performance-test" app/src/main/java/com/avrora/mobile/ShieldRules.java app/src/main/java/com/avrora/mobile/BrowserSecurity.java app/src/main/java/com/avrora/mobile/BackNavigation.java app/src/main/java/com/avrora/mobile/PhotoSearchUrl.java app/src/main/java/com/avrora/mobile/ChromeScrollPolicy.java app/src/main/java/com/avrora/mobile/DevicePerformancePolicy.java app/src/main/java/com/avrora/mobile/TabViewport.java app/src/main/java/com/avrora/mobile/NavigationTiming.java app/src/main/java/com/avrora/mobile/NetworkDiagnostics.java app/src/main/java/com/avrora/mobile/ShieldFilterList.java app/src/main/java/com/avrora/mobile/SiteProtection.java app/src/main/java/com/avrora/mobile/AutoCleanPolicy.java app/src/main/java/com/avrora/mobile/LinkPrivacy.java app/src/main/java/com/avrora/mobile/SitePermissionPolicy.java app/src/main/java/com/avrora/mobile/ReleaseNotes.java app/src/main/java/com/avrora/mobile/DownloadStatus.java app/src/main/java/com/avrora/mobile/DownloadRate.java tests/ShieldSmokeTest.java
           java -cp "$RUNNER_TEMP/avrora-performance-test" com.avrora.mobile.ShieldSmokeTest
       - name: Test cosmetic filtering
         run: node tests/shield-overlay.test.js
@@ -38,3 +38,10 @@ jobs:
         run: python3 tests/check-release-history.py
       - name: Test frame report parser
         run: python3 tests/android-frame-report.py --self-test
+      - uses: ./.github/actions/setup-avrora-android
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: true
+      - name: Compile Android debug Java sources
+        run: gradle --no-daemon --build-cache --configuration-cache --configuration-cache-problems=fail --console=plain :app:compileDebugJavaWithJavac

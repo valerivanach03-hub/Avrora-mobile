@@ -76,20 +76,33 @@ final class ShieldRules {
     private static final class HostCache {
         final String[] keys=new String[HOST_CACHE_SIZE];
         final ResourcePolicy[] values=new ResourcePolicy[HOST_CACHE_SIZE];
+        java.lang.ref.WeakReference<Set<String>> supplemental=new java.lang.ref.WeakReference<>(null);
+        void useSnapshot(Set<String> hosts){
+            if(supplemental.get()==hosts)return;
+            Arrays.fill(keys,null);
+            Arrays.fill(values,null);
+            supplemental=new java.lang.ref.WeakReference<>(hosts);
+        }
     }
     private static final ThreadLocal<HostCache> HOST_CACHE=new ThreadLocal<>();
     static ResourcePolicy resourcePolicy(String hostname){
+        return resourcePolicy(hostname,Collections.emptySet());
+    }
+    // Supplemental lists are immutable snapshots. A replacement invalidates the
+    // worker's cached decisions immediately, without retaining obsolete lists.
+    static ResourcePolicy resourcePolicy(String hostname,Set<String> supplemental){
         if(hostname==null)return ResourcePolicy.ALLOW;
         HostCache cache=null;int index=0;
         // Never retain unusually long input, even if a caller supplies it.
         if(hostname.length()<=254){
             cache=HOST_CACHE.get();
             if(cache==null){cache=new HostCache();HOST_CACHE.set(cache);}
+            cache.useSnapshot(supplemental);
             int hash=hostname.hashCode();index=(hash^(hash>>>16))&(HOST_CACHE_SIZE-1);
             if(hostname.equals(cache.keys[index]))return cache.values[index];
         }
         String h=host(hostname);ResourcePolicy policy;
-        if(blockedHost(h))policy=ResourcePolicy.BLOCK;
+        if(blockedHost(h)||ShieldFilterList.blocks(supplemental,hostname))policy=ResourcePolicy.BLOCK;
         else if(matches(h,"yandex.ru")||matches(h,"yandex.com")||matches(h,"yandex.by")||matches(h,"yandex.kz")||matches(h,"ya.ru")||matches(h,"yandex.net"))policy=ResourcePolicy.YANDEX_PATH;
         else if(matches(h,"yastatic.net"))policy=ResourcePolicy.YASTATIC_PATH;
         // Scope tracking rules to documented collection hosts and paths.
@@ -103,7 +116,8 @@ final class ShieldRules {
     // A path rule covers an endpoint or its descendants, not similarly
     // named content. WebView supplies the decoded path without the query.
     private static boolean endpoint(String path,String prefix){
-        return path.equals(prefix)||path.startsWith(prefix+"/");
+        int n=prefix.length();
+        return path.startsWith(prefix)&&(path.length()==n||path.charAt(n)=='/');
     }
     static boolean blockedResource(ResourcePolicy policy,String path){
         if(policy==ResourcePolicy.BLOCK)return true;

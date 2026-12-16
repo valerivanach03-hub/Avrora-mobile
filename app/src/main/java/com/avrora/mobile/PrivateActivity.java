@@ -103,6 +103,8 @@ public final class PrivateActivity extends Activity {
                 @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
                 @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                    if(!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme()))
+                        return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     if(!r.isForMainFrame()&&filter&&ShieldRules.blockedRequest(r.getUrl().getHost(),r.getUrl().getPath()))
                         return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     return null;

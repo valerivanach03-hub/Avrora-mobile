@@ -256,6 +256,10 @@ public class ShieldSmokeTest {
         expect(DevicePerformancePolicy.shouldCapturePreview(false,true,false,1,2,0),true,"new navigation invalidates cached preview");
         expect(DevicePerformancePolicy.shouldCapturePreview(true,true,true,799,0,0),false,"explicit capture avoids duplicate fresh preview");
         expect(DevicePerformancePolicy.shouldCapturePreview(true,true,true,800,0,0),true,"explicit tab picker preserves original refresh interval");
+        expect(DevicePerformancePolicy.sessionSaveDelay(false)==250L,true,"foreground session persistence stays responsive");
+        expect(DevicePerformancePolicy.sessionSaveDelay(true)==1500L,true,"background session changes coalesce");
+        expect(DevicePerformancePolicy.viewportIdleDelay(false)==900L,true,"foreground scroll save interval preserved");
+        expect(DevicePerformancePolicy.viewportIdleDelay(true)==3000L,true,"background viewport wakeups reduced");
         expect(DevicePerformancePolicy.shouldTrimHomes(0,0),false,"no idle work on empty background");
         expect(DevicePerformancePolicy.shouldTrimHomes(1,0),true,"economical tier releases idle home");
         expect(DevicePerformancePolicy.shouldTrimHomes(1,1),false,"balanced tier retains one idle home");

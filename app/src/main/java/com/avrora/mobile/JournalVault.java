@@ -82,6 +82,14 @@ final class JournalVault {
         else editor.apply();
         data=next;
     }
+    // Legacy plaintext must migrate immediately. Only an already encrypted
+    // snapshot can wait until the first layout or an earlier journal operation.
+    boolean hasEncryptedSnapshot(){
+        try{
+            String raw=prefs.getString(STORAGE,null);
+            return raw!=null&&raw.startsWith(PREFIX);
+        }catch(RuntimeException e){return false;}
+    }
     void initialize() throws Exception {load();}
     ArrayList<String> items(String k) throws Exception {load();return entries(data,k);}
     String title(String url,String fallback) throws Exception {load();return data.getJSONObject("titles").optString(url,fallback);}

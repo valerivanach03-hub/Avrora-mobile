@@ -253,16 +253,40 @@ final class AvroraUpdater {
             int percent=(int)Math.min(100,got*100/Math.max(1,total));downloadBar.setProgress(percent);
             downloadStatus.setText(verifying?"Проверяем подпись APK…":"Скачиваем обновление…");downloadAmount.setText(percent+"% · "+sizeText(got)+" / "+sizeText(total));});
     }
+    private void clearPendingUpdate(){
+        a.prefs.edit().remove("pending_update_code").remove("pending_update_name")
+            .remove("pending_update_digest").remove("pending_update_size").commit();
+        apk().delete();
+    }
+    private void verifyPendingUpdate() throws Exception {
+        long expected=a.prefs.getLong("pending_update_code",0);
+        long size=a.prefs.getLong("pending_update_size",0);
+        String name=a.prefs.getString("pending_update_name","");
+        String digest=a.prefs.getString("pending_update_digest","");
+        if(expected<=0||size<=0||size>LIMIT||!name.matches("[0-9]+\\.[0-9]+\\.[0-9]+")
+            ||!digest.matches("[a-f0-9]{64}")||apk().length()!=size)throw new SecurityException("Missing or invalid update receipt");
+        MessageDigest hash=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new FileInputStream(apk())){
+            byte[] buffer=new byte[32768];long total=0;int n;
+            while((n=in.read(buffer))!=-1){total+=n;if(total>size)throw new IOException("Unexpected APK length");hash.update(buffer,0,n);}
+            if(total!=size||!hex(hash.digest()).equals(digest))throw new SecurityException("APK checksum mismatch");
+        }
+        verify(apk(),expected,name);
+    }
     void download(Release r){
         if(busy)return;busy=true;if(visible())showDownload(r);
         new Thread(()->{
             File part=new File(a.getCacheDir(),"avrora-update.part.apk");boolean ok=false;try{
+                clearPendingUpdate();
                 HttpURLConnection c=connect(r.url,false);MessageDigest hash=MessageDigest.getInstance("SHA-256");long size=0,last=0;
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){size+=n;if(size>r.size||size>LIMIT)throw new IOException("APK too large");hash.update(b,0,n);out.write(b,0,n);long now=SystemClock.elapsedRealtime();if(now-last>=100){last=now;progress(size,r.size,false);}}out.getFD().sync();}finally{c.disconnect();}
                 if(size!=r.size||!hex(hash.digest()).equals(r.digest))throw new IOException("APK checksum mismatch");
                 progress(size,r.size,true);verify(part,r.code,r.name);
-                if(!part.renameTo(apk()))throw new IOException("Cannot save APK");ok=true;
-            }catch(Exception e){part.delete();}
+                if(!part.renameTo(apk()))throw new IOException("Cannot save APK");
+                if(!a.prefs.edit().putLong("pending_update_code",r.code).putString("pending_update_name",r.name)
+                    .putString("pending_update_digest",r.digest).putLong("pending_update_size",r.size).commit())throw new IOException("Cannot save update receipt");
+                ok=true;
+            }catch(Exception e){part.delete();clearPendingUpdate();}
             final boolean done=ok;a.runOnUiThread(()->{busy=false;dismissPanel();if(!visible())return;if(done)install();else showDownloadError(r);});
         },"avrora-update-download").start();
     }
@@ -280,7 +304,7 @@ final class AvroraUpdater {
     }
     void install(){
         if(busy)return;busy=true;
-        new Thread(()->{boolean valid=false;try{verify(apk(),0,null);valid=true;}catch(Exception e){apk().delete();}final boolean ok=valid;
+        new Thread(()->{boolean valid=false;try{verifyPendingUpdate();valid=true;}catch(Exception e){clearPendingUpdate();}final boolean ok=valid;
             a.runOnUiThread(()->{busy=false;if(!visible())return;if(!ok){toast("Файл обновления недействителен или уже установлен.");return;}
                 try{if(Build.VERSION.SDK_INT>=26&&!a.getPackageManager().canRequestPackageInstalls()){
                     new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Разрешение на обновление").setMessage("Разрешите установку приложений из AVRORA. Затем вернитесь в браузер и подтвердите обновление.").setPositiveButton("Настройки",(x,y)->{try{a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())),INSTALL_PERMISSION);}catch(Exception e){toast("Откройте разрешение установки в настройках Android.");}}).setNegativeButton("Позже",null).show();return;}

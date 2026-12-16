@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
  private final Runnable viewportSaveTask=new Runnable(){@Override public void run(){viewportSaveQueued=false;if(destroying||restoring)return;long delay=DevicePerformancePolicy.viewportIdleDelay(stopped);long remaining=delay-(SystemClock.elapsedRealtime()-lastViewportScrollAt);if(remaining>0){viewportSaveQueued=true;root.postDelayed(this,remaining);return;}scheduleSessionSave();}};
  private void scheduleViewportSave(){if(root==null||destroying||restoring)return;lastViewportScrollAt=SystemClock.elapsedRealtime();if(viewportSaveQueued)return;viewportSaveQueued=true;root.postDelayed(viewportSaveTask,DevicePerformancePolicy.viewportIdleDelay(stopped));}
  void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,DevicePerformancePolicy.sessionSaveDelay(stopped));}
- void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){if(t.viewportDirty&&t.web!=null)captureViewport(t,t.web);org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
+ void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();HashMap<String,String> checked=new HashMap<>();for(Tab t:pages){if(t.viewportDirty&&t.web!=null)captureViewport(t,t.web);org.json.JSONObject o=new org.json.JSONObject();o.put("url",restoredUrl(t.url,checked));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
      if(value==null){value=safeUrl(raw);checked.put(raw,value);}
@@ -503,7 +503,7 @@ public class MainActivity extends Activity {
          }
      },"avrora-cookie-flush").start();
  }
- @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);if(privateSweepScheduled&&!privateSweepCompleted){root.removeCallbacks(privateSweepTask);privateSweepScheduled=false;}cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();applyEco();requestCookieFlush();super.onStop();}
+ @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);if(privateSweepScheduled&&!privateSweepCompleted){root.removeCallbacks(privateSweepTask);privateSweepScheduled=false;}cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();flushJournalVisits();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
      return t!=null&&DevicePerformancePolicy.canReclaimBackground(
          t==current,t.web!=null,t.web==fileOwner||t==photoTab,t.loadStarted>=0,critical);
@@ -849,6 +849,19 @@ public class MainActivity extends Activity {
      root.removeCallbacks(journalInitialization);
      root.postDelayed(journalInitialization,350L);
  }
+ private boolean journalWriteQueued;
+ private final Runnable journalWriteTask=()->{journalWriteQueued=false;flushJournalVisits();};
+ private void scheduleJournalWrite(){
+     if(root==null||destroying||journalWriteQueued)return;
+     // Fixed deadline from the first change, not a trailing debounce.
+     journalWriteQueued=true;root.postDelayed(journalWriteTask,500L);
+ }
+ private void flushJournalVisits(){
+     if(root!=null)root.removeCallbacks(journalWriteTask);
+     journalWriteQueued=false;
+     if(journalVault==null||!journalVault.hasPendingVisits())return;
+     try{journalVault.flushVisits();}catch(Exception e){warnJournalVault();}
+ }
  private boolean journalVaultWarning;
  private void warnJournalVault(){
      if(journalVaultWarning)return;
@@ -869,7 +882,7 @@ public class MainActivity extends Activity {
  }
  private void recordVisit(String url,String title){
      if(exitCleaning||destroying||!secureUrl(url))return;
-     try{journalVault.visit(url,title,recordHistory);}catch(Exception e){warnJournalVault();}
+     try{if(journalVault.visit(url,title,recordHistory))scheduleJournalWrite();}catch(Exception e){warnJournalVault();}
  }
  private String savedTitle(String url,String fallback){
      try{return journalVault.title(url,fallback);}catch(Exception e){warnJournalVault();return fallback;}
@@ -1693,12 +1706,12 @@ public class MainActivity extends Activity {
      if(exitCleaning||destroying||isFinishing())return;
      if(cleanerBusy){Toast.makeText(this,"Дождитесь завершения очистки",Toast.LENGTH_SHORT).show();return;}
      int mask=AutoCleanPolicy.effective(autoCleanEnabled,autoCleanMask);
-     if(mask==0){saveSession();finishAndRemoveTask();return;}
+     if(mask==0){saveSession();flushJournalVisits();finishAndRemoveTask();return;}
      exitCleaning=true;
      // Persist the session before destroying WebViews, preventing live pages
      // from immediately recreating cookies or storage during cleanup.
      for(Tab t:pages)if(t.web!=null)t.web.stopLoading();
-     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.JOURNAL))clearHistoryJournal();
+     if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.JOURNAL))clearHistoryJournal();else flushJournalVisits();
      boolean cacheOk=!AutoCleanPolicy.selected(mask,AutoCleanPolicy.CACHE)||clearResourceCache();
      if(AutoCleanPolicy.selected(mask,AutoCleanPolicy.BACK))clearTabNavigationHistory(false);
      syncWebTimers(false);saveSession();
@@ -1745,5 +1758,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;pages.clear();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();flushJournalVisits();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;pages.clear();active=null;current=null;super.onDestroy();}
 }

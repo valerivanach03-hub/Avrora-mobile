@@ -37,9 +37,32 @@ final class AvroraUpdater {
     long installedCode() throws Exception {return code(a.getPackageManager().getPackageInfo(a.getPackageName(),0));}
     static long code(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
+    // Local authenticity signal only: no tracking, licensing server or device restrictions.
+    static boolean officialInstallation(Context context){
+        try {
+            int flag=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+            PackageInfo p=context.getPackageManager().getPackageInfo(context.getPackageName(),flag);
+            return "com.avrora.mobile".equals(p.packageName)&&officialSigner(p);
+        } catch(Exception e){return false;}
+    }
+    private static Signature[] signers(PackageInfo p){
+        if(p==null)return null;
+        return Build.VERSION.SDK_INT>=28?(p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;
+    }
+    private static boolean officialSigner(PackageInfo p) throws Exception {
+        Signature[] signatures=signers(p);
+        return signatures!=null&&signatures.length==1&&CERT.equals(hex(MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray())));
+    }
+    static void warnIfUnofficial(MainActivity activity){
+        if(!officialInstallation(activity)){
+            Toast.makeText(activity,"Подпись Avrora не подтверждена. Используйте официальный APK.",Toast.LENGTH_LONG).show();
+        }
+    }
     void settings(){
         Dialog d=new Dialog(a);LinearLayout l=a.sheet(d,"Обновление AVRORA",a::settings);
         long currentCode=0;try{currentCode=installedCode();}catch(Exception ignored){}l.addView(versionBlock("Установлена версия",installedName(),"Сборка "+currentCode,false),new LinearLayout.LayoutParams(-1,-2));gap(l,10);
+        boolean official=officialInstallation(a);
+        l.addView(a.label(official?"Подпись официальной сборки подтверждена":"Внимание: подпись сборки не подтверждена. Обновления из неё заблокированы.",13,official?a.teal:a.fg));gap(l,10);
         Switch auto=new Switch(a);auto.setText("Автоматически проверять обновления");auto.setTextColor(a.fg);auto.setChecked(a.prefs.getBoolean("auto_update",true));
         auto.setOnCheckedChangeListener((v,on)->{a.prefs.edit().putBoolean("auto_update",on).apply();if(!on)retryHandler.removeCallbacks(retryStartup);});l.addView(auto);
         a.action(l,"Что нового в установленной версии",()->{d.dismiss();showInstalledNotes();});
@@ -61,6 +84,7 @@ final class AvroraUpdater {
     static final class Release {long code,size;String name,url,digest,notes;}
     void check(boolean manual){
         if(closed)return;
+        if(!officialInstallation(a)){if(manual)toast("Подпись установленной сборки не подтверждена. Используйте официальный APK.");return;}
         if(busy||prompt){if(manual)toast("Проверка уже выполняется");return;}
         retryHandler.removeCallbacks(retryStartup);
         busy=true;if(manual)toast("Проверяем обновления…");
@@ -236,7 +260,7 @@ final class AvroraUpdater {
                 HttpURLConnection c=connect(r.url,false);MessageDigest hash=MessageDigest.getInstance("SHA-256");long size=0,last=0;
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){size+=n;if(size>r.size||size>LIMIT)throw new IOException("APK too large");hash.update(b,0,n);out.write(b,0,n);long now=SystemClock.elapsedRealtime();if(now-last>=100){last=now;progress(size,r.size,false);}}out.getFD().sync();}finally{c.disconnect();}
                 if(size!=r.size||!hex(hash.digest()).equals(r.digest))throw new IOException("APK checksum mismatch");
-                progress(size,r.size,true);verify(part,r.code);
+                progress(size,r.size,true);verify(part,r.code,r.name);
                 if(!part.renameTo(apk()))throw new IOException("Cannot save APK");ok=true;
             }catch(Exception e){part.delete();}
             final boolean done=ok;a.runOnUiThread(()->{busy=false;dismissPanel();if(!visible())return;if(done)install();else showDownloadError(r);});
@@ -246,18 +270,17 @@ final class AvroraUpdater {
         if(!visible()||prompt)return;prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Не удалось обновиться");l.addView(centered("Загрузка или проверка безопасности не пройдена. Текущая версия не изменена.",14,a.muted));gap(l,16);
         l.addView(updateButton("Повторить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);l.addView(updateButton("Закрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
     }
-    void verify(File file,long expected) throws Exception {
+    void verify(File file,long expected,String expectedName) throws Exception {
         if(!file.isFile()||file.length()<=0||file.length()>LIMIT)throw new IOException("Missing APK");
         PackageManager pm=a.getPackageManager();int flag=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
         PackageInfo candidate=pm.getPackageArchiveInfo(file.getAbsolutePath(),flag),installed=pm.getPackageInfo(a.getPackageName(),flag);
         if(candidate==null||!a.getPackageName().equals(candidate.packageName)||code(candidate)<=code(installed)||(expected>0&&code(candidate)!=expected))throw new SecurityException("Wrong application or version");
-        Signature[] next=Build.VERSION.SDK_INT>=28?candidate.signingInfo.getApkContentsSigners():candidate.signatures;
-        Signature[] old=Build.VERSION.SDK_INT>=28?installed.signingInfo.getApkContentsSigners():installed.signatures;
-        if(next==null||old==null||next.length!=1||old.length!=1||!next[0].equals(old[0])||!CERT.equals(hex(MessageDigest.getInstance("SHA-256").digest(next[0].toByteArray()))))throw new SecurityException("Wrong signing certificate");
+        if(expectedName!=null&&!expectedName.equals(candidate.versionName))throw new SecurityException("Wrong version name");
+        if(!officialSigner(candidate)||!officialSigner(installed)||!signers(candidate)[0].equals(signers(installed)[0]))throw new SecurityException("Wrong signing certificate");
     }
     void install(){
         if(busy)return;busy=true;
-        new Thread(()->{boolean valid=false;try{verify(apk(),0);valid=true;}catch(Exception e){apk().delete();}final boolean ok=valid;
+        new Thread(()->{boolean valid=false;try{verify(apk(),0,null);valid=true;}catch(Exception e){apk().delete();}final boolean ok=valid;
             a.runOnUiThread(()->{busy=false;if(!visible())return;if(!ok){toast("Файл обновления недействителен или уже установлен.");return;}
                 try{if(Build.VERSION.SDK_INT>=26&&!a.getPackageManager().canRequestPackageInstalls()){
                     new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Разрешение на обновление").setMessage("Разрешите установку приложений из AVRORA. Затем вернитесь в браузер и подтвердите обновление.").setPositiveButton("Настройки",(x,y)->{try{a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())),INSTALL_PERMISSION);}catch(Exception e){toast("Откройте разрешение установки в настройках Android.");}}).setNegativeButton("Позже",null).show();return;}

@@ -127,10 +127,35 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               out.write(summary)
           PY
+      - name: Audit production R8 obfuscation
+        run: python3 .github/scripts/check_r8_mapping.py app/build/outputs/mapping/release/mapping.txt
       - uses: actions/upload-artifact@v4
+        if: github.event.repository.private == true
         with:
           name: Avrora-R8-mapping
           path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Protect R8 diagnostic mapping for public repository
+        if: github.event.repository.private == false
+        id: protected-mapping
+        shell: bash
+        env:
+          MAPPING_PASSPHRASE: ${{ secrets.AVRORA_MAPPING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MAPPING_PASSPHRASE" ]]; then
+            echo "R8 mapping not exported: configure a separate AVRORA_MAPPING_PASSPHRASE secret to preserve encrypted crash diagnostics." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$MAPPING_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-digest-algo SHA256 --output "$RUNNER_TEMP/avrora-mapping.txt.gpg" app/build/outputs/mapping/release/mapping.txt
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.protected-mapping.outputs.ready == 'true'
+        with:
+          name: Avrora-R8-mapping-encrypted
+          path: ${{ runner.temp }}/avrora-mapping.txt.gpg
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4

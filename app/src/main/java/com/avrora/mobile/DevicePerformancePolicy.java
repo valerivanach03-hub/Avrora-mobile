@@ -28,6 +28,10 @@ final class DevicePerformancePolicy {
         long reuseMs=explicit?800L:tier<=0?2400L:tier==1?1600L:800L;
         return !cached||!sameGeneration||ageMs<0||ageMs>=reuseMs;
     }
+    // Background navigation still persists; coalesce bursts rather than
+    // dropping state or pausing website timers outside the user's Eco choice.
+    static long sessionSaveDelay(boolean stopped){return stopped?1500L:250L;}
+    static long viewportIdleDelay(boolean stopped){return stopped?3000L:900L;}
     static boolean shouldTrimHomes(int eligible,int tier){return eligible>(tier==0?0:1);}
     static boolean canReclaimBackground(boolean current,boolean hasWebView,
                                          boolean protectedWork,boolean loading,boolean critical){

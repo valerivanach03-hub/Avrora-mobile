@@ -215,6 +215,17 @@ public class ShieldSmokeTest {
         expect(DevicePerformancePolicy.frameBudgetNs(90f)==11111111L,true,"90 Hz budget");
         expect(DevicePerformancePolicy.frameBudgetNs(120f)==8333333L,true,"120 Hz budget");
         expect(DevicePerformancePolicy.frameBudgetNs(Float.NaN)==16666667L,true,"invalid display rate fallback");
+        expect(TabViewport.clamp(-20)==0,true,"negative saved scroll offset is rejected");
+        expect(TabViewport.clamp(6000000)==5000000,true,"saved scroll offset is bounded");
+        expect(TabViewport.cssOffset(240,2f)==120,true,"scroll offset normalized to CSS pixels");
+        expect(TabViewport.cssOffset(240,Float.NaN)==240,true,"invalid zoom scale safely defaults to one");
+        expect(TabViewport.cssOffset(240,0f)==240,true,"zero zoom scale safely defaults to one");
+        expect(TabViewport.hasPosition(0,120),true,"vertical position requires restoration");
+        expect(TabViewport.hasPosition(-10,0),false,"invalid position does not require restoration");
+        String viewportScript=TabViewport.restoreScript(-10,6000000);
+        expect(viewportScript.contains("var x=0,y=5000000"),true,"restore script clamps untrusted coordinates");
+        expect(viewportScript.contains("window.scrollTo"),true,"restore script applies viewport position");
+        expect(viewportScript.contains("setTimeout(r,420)"),true,"restore retries after late page layout");
         NavigationTiming timing=new NavigationTiming();
         expect(timing.dispatchMs()==-1&&timing.startMs()==-1,true,"initial navigation measurements absent");
         timing.dispatch("https://example.org/",100,107);

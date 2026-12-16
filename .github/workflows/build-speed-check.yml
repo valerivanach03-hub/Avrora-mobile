@@ -2,7 +2,7 @@ name: Gradle build speed checks
 
 on:
   push:
-    branches: [build-speed-next]
+    branches: [build-speed-next, build-speed-1.0.17]
     paths:
       - 'app/**'
       - '**/*.gradle'
@@ -11,6 +11,7 @@ on:
       - 'gradle/**'
       - 'gradlew*'
       - '.github/workflows/build-speed-check.yml'
+      - '.github/actions/setup-avrora-android/**'
   workflow_dispatch:
 
 permissions:
@@ -30,9 +31,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: ./.github/actions/setup-avrora-android
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'

@@ -2,7 +2,7 @@ name: Performance development checks
 
 on:
   push:
-    branches: [performance-next, shield-next, privacy-next, download-next]
+    branches: [performance-next, shield-next, privacy-next, download-next, feature/performance-5.0-stage-1]
   workflow_dispatch:
 
 permissions:

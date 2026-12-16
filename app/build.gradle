@@ -76,5 +76,41 @@ def unpackAvroraWallpapers = tasks.register('unpackAvroraWallpapers', UnpackAvro
 android.sourceSets.main.assets.srcDir(unpackAvroraWallpapers.flatMap { it.outputDirectory })
 tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }
 
+// Hash executable bundled assets at build time. The manifest is covered by APK signing.
+@CacheableTask
+abstract class GenerateSecurityAssetManifest extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getShieldScript()
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getPrivacyScript()
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        File output = outputDirectory.get().asFile
+        java.nio.file.Files.createDirectories(output.toPath())
+        def files = ['shield_overlay.js': shieldScript.get().asFile,
+                     'privacy_fingerprint.js': privacyScript.get().asFile]
+        String manifest = files.collect { name, file ->
+            byte[] data = java.nio.file.Files.readAllBytes(file.toPath())
+            if (data.length == 0 || data.length > 262144) {
+                throw new GradleException("Invalid security asset size: ${name}")
+            }
+            name + '=' + java.security.MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString()
+        }.join('\n') + '\n'
+        new File(output, 'avrora-security-assets.properties').setText(manifest, 'UTF-8')
+    }
+}
+def securityAssetManifest = tasks.register('generateSecurityAssetManifest', GenerateSecurityAssetManifest) {
+    shieldScript.set(layout.projectDirectory.file('src/main/assets/shield_overlay.js'))
+    privacyScript.set(layout.projectDirectory.file('src/main/assets/privacy_fingerprint.js'))
+    outputDirectory.set(layout.buildDirectory.dir('generated/avroraSecurityAssets'))
+}
+android.sourceSets.main.assets.srcDir(securityAssetManifest.flatMap { it.outputDirectory })
+tasks.named('preBuild').configure { dependsOn(securityAssetManifest) }
+
 // Document-start privacy script; runtime feature check is mandatory.
 dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

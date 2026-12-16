@@ -362,11 +362,52 @@ public class MainActivity extends Activity {
      w.animate().cancel();w.setDownloadListener(null);w.stopLoading();w.setWebChromeClient(null);w.setWebViewClient(null);w.removeAllViews();w.destroy();
  }
  private void settleTabAnimation(WebView web){if(web==null)return;web.animate().cancel();if(web.getAlpha()!=1f)web.setAlpha(1f);}
- void select(Tab t){if(t==null||!pages.contains(t)||destroying||exitCleaning)return;if(current==t&&active!=null)return;cancelWebFile();revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost){applyShieldCosmetics(t,active,true);if(t.viewportPending&&t.finishedPageMs>=0)restoreViewport(t,active,t.url);}if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(!eco&&!stopped&&memoryPressureLevel==0){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)scheduleSessionSave();scheduleIdleHomeTrim();}
+ void select(Tab t){if(t==null||!pages.contains(t)||destroying||exitCleaning)return;if(current==t&&active!=null)return;cancelWebFile();revealChrome();if(current!=null&&active!=null){settleTabAnimation(active);captureOnSwitch(current);setTabPaused(current,eco,true);}frame.removeAllViews();securityPanel=null;current=t;t.sessionHistoryValid=false;t.lastSelected=++selectionCounter;boolean fresh=t.web==null;active=fresh?createWeb(t):t.web;frame.addView(active,new FrameLayout.LayoutParams(-1,-1));setTabPaused(t,stopped&&eco,stopped);syncWebTimers(stopped&&eco);if(!fresh&&!t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost){applyShieldCosmetics(t,active,true);if(t.viewportPending&&t.finishedPageMs>=0)restoreViewport(t,active,t.url);}if(!(fresh&&t.url.isEmpty()&&t.securityError.isEmpty()&&!t.rendererLost))updateBackdrop(t.url.isEmpty()||t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(t.url,true);progress.setVisibility(View.INVISIBLE);tabs.setText(""+pages.size());boolean loadedHome=false;if(!t.securityError.isEmpty()||t.rendererLost){showSecurityPanel(t);}else if(fresh){if(t.url.isEmpty()){home();loadedHome=true;}else active.loadUrl(t.url);}else if(t.url.isEmpty()&&t.quickRevision!=quick().revision()){home();loadedHome=true;}else if(DevicePerformancePolicy.allowTabAnimation(eco,stopped,memoryPressureLevel,thermalStatus)){settleTabAnimation(active);active.setAlpha(.85f);active.animate().alpha(1f).setDuration(120).start();}if(!loadedHome)scheduleSessionSave();scheduleIdleHomeTrim();}
  private long selectionCounter;
  private int ramTier=2,heapClassMb,backgroundWebViewsReleased,memoryPressureLevel,memoryPressureEvents;
  private long totalRamBytes;
  private long memoryPressureUntil;
+ private int thermalStatus=-1;
+ private Runnable unregisterThermal;
+ private void startThermalMonitor(){
+     if(Build.VERSION.SDK_INT<29||unregisterThermal!=null)return;
+     try{unregisterThermal=ThermalApi29.register(this);}catch(RuntimeException e){thermalStatus=-1;applyPreviewBudget();}
+ }
+ private void stopThermalMonitor(){
+     Runnable remove=unregisterThermal;unregisterThermal=null;
+     if(remove!=null)try{remove.run();}catch(RuntimeException ignored){}
+ }
+ private void thermalChanged(int status){
+     if(thermalStatus==status)return;
+     thermalStatus=status;applyPreviewBudget();
+     if(DevicePerformancePolicy.thermalPressure(status)>0)settleTabAnimation(active);
+ }
+ @android.annotation.TargetApi(29)
+ private static final class ThermalApi29 {
+     static Runnable register(MainActivity a){
+         PowerManager pm=(PowerManager)a.getSystemService(Context.POWER_SERVICE);
+         if(pm==null)return null;
+         final boolean[] registered={true};
+         PowerManager.OnThermalStatusChangedListener listener=status->{
+             if(registered[0]&&!a.stopped&&!a.destroying)a.thermalChanged(status);
+         };
+         pm.addThermalStatusListener(a.getMainExecutor(),listener);
+         try{a.thermalChanged(pm.getCurrentThermalStatus());}
+         catch(RuntimeException e){registered[0]=false;pm.removeThermalStatusListener(listener);throw e;}
+         return ()->{registered[0]=false;pm.removeThermalStatusListener(listener);};
+     }
+ }
+ private int optionalWorkTier(){return DevicePerformancePolicy.optionalWorkTier(eco,ramTier,memoryPressureLevel,thermalStatus);}
+ private int adaptivePressure(){return DevicePerformancePolicy.adaptivePressure(memoryPressureLevel,thermalStatus);}
+ private String thermalStatusLabel(){
+     switch(thermalStatus){
+         case 0:return "Норма";
+         case 1:return "Лёгкая нагрузка";
+         case 2:return "Повышенная нагрузка";
+         case 3:return "Сильный нагрев";
+         default:return thermalStatus>=4?"Критический нагрев":"Недоступно";
+     }
+ }
  private boolean webTimersPaused;
  private void initEcoProfile(){
      ActivityManager manager=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
@@ -378,8 +419,8 @@ public class MainActivity extends Activity {
      applyPreviewBudget();
  }
  private int effectiveRamTier(){return DevicePerformancePolicy.effectiveTier(eco,ramTier,memoryPressureLevel);}
- private int previewLimit(){return DevicePerformancePolicy.previewLimit(effectiveRamTier());}
- private int previewWidth(){return DevicePerformancePolicy.previewWidth(effectiveRamTier());}
+ private int previewLimit(){return DevicePerformancePolicy.previewLimit(optionalWorkTier());}
+ private int previewWidth(){return DevicePerformancePolicy.previewWidth(optionalWorkTier());}
  private void noteMemoryPressure(boolean critical){
      long now=SystemClock.elapsedRealtime();
      if(now>=memoryPressureUntil)memoryPressureLevel=0;
@@ -477,7 +518,7 @@ public class MainActivity extends Activity {
      if(!hasFocus){cancelFullscreenRehide();return;}
      if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
  }
- @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;resumeForegroundSave();frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();syncForegroundProgress();}
+ @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;startThermalMonitor();resumeForegroundSave();frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();syncForegroundProgress();}
  private void resumeForegroundSave(){
      if(root==null)return;
      boolean pending=sessionSaveQueued||viewportSaveQueued;
@@ -503,7 +544,7 @@ public class MainActivity extends Activity {
          }
      },"avrora-cookie-flush").start();
  }
- @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);if(privateSweepScheduled&&!privateSweepCompleted){root.removeCallbacks(privateSweepTask);privateSweepScheduled=false;}cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();flushJournalVisits();applyEco();requestCookieFlush();super.onStop();}
+ @Override protected void onStop(){settleTabAnimation(active);frameStats.stop();root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);if(privateSweepScheduled&&!privateSweepCompleted){root.removeCallbacks(privateSweepTask);privateSweepScheduled=false;}cancelFullscreenRehide();revealChrome();if(voicePanel!=null)voicePanel.onStop();stopped=true;stopThermalMonitor();if(updater!=null)updater.suspendRetries();if(dynamicChrome!=null)dynamicChrome.suspendHandle();if(current!=null&&active!=null)captureViewport(current,active);saveSession();flushJournalVisits();applyEco();requestCookieFlush();super.onStop();}
  private boolean canReclaimBackground(Tab t,boolean critical){
      return t!=null&&DevicePerformancePolicy.canReclaimBackground(
          t==current,t.web!=null,t.web==fileOwner||t==photoTab,t.loadStarted>=0,critical);
@@ -894,7 +935,7 @@ public class MainActivity extends Activity {
      refreshMemoryProfile();
      long now=SystemClock.elapsedRealtime();
      boolean cached=previews.get(t)!=null;
-     if(!DevicePerformancePolicy.shouldCapturePreview(explicit,cached,t.previewGeneration==t.navigationGeneration,now-t.previewCapturedAt,effectiveRamTier(),memoryPressureLevel))return;
+     if(!DevicePerformancePolicy.shouldCapturePreview(explicit,cached,t.previewGeneration==t.navigationGeneration,now-t.previewCapturedAt,optionalWorkTier(),adaptivePressure()))return;
      capture(t);
  }
  void capture(Tab t){refreshMemoryProfile();WebView w=t==null?null:t.web;if(w==null||w.getWidth()<1||w.getHeight()<1)return;try{int width=previewWidth(),height=Math.max(1,Math.min(width*3/2,(int)((float)width*w.getHeight()/w.getWidth())));android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.RGB_565);android.graphics.Canvas c=new android.graphics.Canvas(bm);c.scale((float)width/w.getWidth(),(float)width/w.getWidth());w.draw(c);previews.put(t,bm);t.previewCapturedAt=SystemClock.elapsedRealtime();t.previewGeneration=t.navigationGeneration;}catch(RuntimeException ignored){}}
@@ -1421,6 +1462,8 @@ public class MainActivity extends Activity {
      diagnosticRow(resources,"Кэш превью",previewLimit()+" · "+previewWidth()+" px",false);
      diagnosticRow(resources,"Кэш миниатюр обоев",String.format(java.util.Locale.US,"%.1f МБ",wallpaperThumbs.size()/1048576d),false);
      diagnosticRow(resources,"Давление на память",memoryPressureLevel==0?"Норма":memoryPressureLevel==1?"Повышенное":"Критическое",false);
+     diagnosticRow(resources,"Тепловой статус Android",thermalStatusLabel(),false);
+     diagnosticRow(resources,"Адаптивный профиль",optionalWorkTier()==0?"Экономный":optionalWorkTier()==1?"Сбалансированный":"Стандартный",false);
      diagnosticRow(resources,"Сигналы нехватки памяти",Integer.toString(memoryPressureEvents),false);
      diagnosticRow(resources,"Освобождено фоновых WebView",Integer.toString(backgroundWebViewsReleased),false);
      LinearLayout frames=settingsGroup(l,"Плавность интерфейса");
@@ -1758,5 +1801,5 @@ public class MainActivity extends Activity {
      }
  }
  @Override public void onBackPressed(){systemBack();}
- @Override protected void onDestroy(){frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();flushJournalVisits();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;pages.clear();active=null;current=null;super.onDestroy();}
+ @Override protected void onDestroy(){stopThermalMonitor();frameStats.stop();if(root!=null){root.removeCallbacks(idleHomeTrim);root.removeCallbacks(startupUpdateCheck);root.removeCallbacks(journalInitialization);root.removeCallbacks(privateSweepTask);}cancelFullscreenRehide();if(dynamicChrome!=null)dynamicChrome.close();if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}if(unregisterSystemBack!=null){unregisterSystemBack.run();unregisterSystemBack=null;}if(downloadPanel!=null)downloadPanel.close();if(updater!=null)updater.close();cancelWebFile();clearSearchPhoto();if(photoSearch!=null)photoSearch.close();if(voicePanel!=null)voicePanel.close();saveSession();flushJournalVisits();destroying=true;syncWebTimers(false);for(Tab t:pages)release(t);previews.evictAll();clearWallpaperThumbs();clearHomeHtml();if(quickAccess!=null)quickAccess.trimCache();photoBackdrop=null;photoDrawable=null;cachedWallpaperCss="";cachedLogo=null;pages.clear();active=null;current=null;super.onDestroy();}
 }

@@ -54,6 +54,7 @@ final class SessionVault {
             new org.json.JSONArray(plain);
             cachedRaw = raw;
             cachedPlain = plain;
+            if(raw.startsWith(PREFIX)) android.util.Log.i("AvroraSession", "Encrypted session authenticated");
             return plain;
         } catch (Exception e) {
             unreadable = true;

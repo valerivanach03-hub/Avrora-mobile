@@ -69,12 +69,7 @@ abstract class UnpackAvroraWallpapers extends DefaultTask {
     }
 }
 
-def unpackAvroraWallpapers = tasks.register('unpackAvroraWallpapers', UnpackAvroraWallpapers) {
-    archive.set(layout.projectDirectory.file('src/main/wallpapers/Avrora-wallpapers.zip'))
-    outputDirectory.set(layout.buildDirectory.dir('generated/avroraWallpapers'))
-}
-android.sourceSets.main.assets.srcDir(unpackAvroraWallpapers.flatMap { it.outputDirectory })
-tasks.named('preBuild').configure { dependsOn(unpackAvroraWallpapers) }
+
 
 // Hash executable bundled assets at build time. The manifest is covered by APK signing.
 @CacheableTask
@@ -104,13 +99,22 @@ abstract class GenerateSecurityAssetManifest extends DefaultTask {
         new File(output, 'avrora-security-assets.properties').setText(manifest, 'UTF-8')
     }
 }
-def securityAssetManifest = tasks.register('generateSecurityAssetManifest', GenerateSecurityAssetManifest) {
-    shieldScript.set(layout.projectDirectory.file('src/main/assets/shield_overlay.js'))
-    privacyScript.set(layout.projectDirectory.file('src/main/assets/privacy_fingerprint.js'))
-    outputDirectory.set(layout.buildDirectory.dir('generated/avroraSecurityAssets'))
-}
-android.sourceSets.main.assets.srcDir(securityAssetManifest.flatMap { it.outputDirectory })
-tasks.named('preBuild').configure { dependsOn(securityAssetManifest) }
+
 
 // Document-start privacy script; runtime feature check is mandatory.
 dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+
+// AGP 9: use the supported generated-assets API rather than adding Providers to SourceSet.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def wallpapers = tasks.register("unpackAvroraWallpapersFor${variant.name.capitalize()}", UnpackAvroraWallpapers) {
+            archive.set(layout.projectDirectory.file('src/main/wallpapers/Avrora-wallpapers.zip'))
+        }
+        def manifest = tasks.register("generateSecurityAssetManifestFor${variant.name.capitalize()}", GenerateSecurityAssetManifest) {
+            shieldScript.set(layout.projectDirectory.file('src/main/assets/shield_overlay.js'))
+            privacyScript.set(layout.projectDirectory.file('src/main/assets/privacy_fingerprint.js'))
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(wallpapers) { it.outputDirectory }
+        variant.sources.assets.addGeneratedSourceDirectory(manifest) { it.outputDirectory }
+    }
+}

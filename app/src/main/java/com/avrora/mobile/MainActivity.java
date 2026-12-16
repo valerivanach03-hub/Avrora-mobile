@@ -104,12 +104,12 @@ public class MainActivity extends Activity {
      sessionVaultWarning=true;
      Toast.makeText(this,"Не удалось открыть или защитить сохранённую сессию. Старые данные не удалены.",Toast.LENGTH_LONG).show();
  }
- private boolean sessionSaveQueued;
+ private boolean sessionSaveQueued,viewportSaveQueued;
  private final Runnable sessionSaveTask=()->{sessionSaveQueued=false;saveSession();};
- private final Runnable viewportSaveTask=()->{if(!destroying&&!restoring)scheduleSessionSave();};
- private void scheduleViewportSave(){if(root==null||destroying||restoring)return;root.removeCallbacks(viewportSaveTask);root.postDelayed(viewportSaveTask,1100L);}
+ private final Runnable viewportSaveTask=()->{viewportSaveQueued=false;if(!destroying&&!restoring)scheduleSessionSave();};
+ private void scheduleViewportSave(){if(root==null||destroying||restoring||viewportSaveQueued)return;viewportSaveQueued=true;root.postDelayed(viewportSaveTask,900L);}
  void scheduleSessionSave(){if(restoring||destroying||current==null||root==null||sessionSaveQueued)return;sessionSaveQueued=true;root.postDelayed(sessionSaveTask,250L);}
- void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
+ void saveSession(){if(root!=null){root.removeCallbacks(sessionSaveTask);root.removeCallbacks(viewportSaveTask);}sessionSaveQueued=false;viewportSaveQueued=false;if(restoring||destroying||current==null||(exitCleaning&&active==null))return;try{org.json.JSONArray a=new org.json.JSONArray();for(Tab t:pages){org.json.JSONObject o=new org.json.JSONObject();o.put("url",safeUrl(t.url));o.put("id",t.id);o.put("opener",t.openerId);o.put("back",new org.json.JSONArray(sessionHistory(t)));o.put("title",t.title==null?"":t.title.substring(0,Math.min(200,t.title.length())));boolean viewportValid=t.url.equals(t.viewportUrl);o.put("scroll_x",viewportValid?TabViewport.clamp(t.viewportX):0);o.put("scroll_y",viewportValid?TabViewport.clamp(t.viewportY):0);a.put(o);}String serialized=a.toString();int selected=pages.indexOf(current);sessionVault.save(serialized,selected);}catch(Exception e){warnSessionVault();}}
  private String restoredUrl(String raw,HashMap<String,String> checked){
      String value=checked.get(raw);
      if(value==null){value=safeUrl(raw);checked.put(raw,value);}

@@ -64,6 +64,8 @@ sleep 2
 adb shell am force-stop "$PACKAGE"
 adb install -r "$APK"
 start_app upgrade
+adb logcat -d -s AvroraJournal:I '*:S' > build-smoke/journal-migration.log
+grep -Fq 'Journal migration saved' build-smoke/journal-migration.log
 # Verify that the installed package actually reports the candidate version.
 EXPECTED_NAME="$(basename "$APK" .apk | sed 's/^Avrora-Mobile-//')"
 EXPECTED_CODE=$((1000 + GITHUB_RUN_NUMBER))
@@ -79,6 +81,8 @@ adb logcat -c
 start_app encrypted-session-restart
 adb logcat -d -s AvroraSession:I '*:S' > build-smoke/session-integrity.log
 grep -Fq 'Encrypted session authenticated' build-smoke/session-integrity.log
+adb logcat -d -s AvroraJournal:I '*:S' > build-smoke/journal-integrity.log
+grep -Fq 'Encrypted journal authenticated' build-smoke/journal-integrity.log
 benchmark_ui current
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-before-tab-cycles.txt
 python3 tests/android-tabs-smoke.py verify

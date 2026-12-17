@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Existing public identity retained until trademark clearance. -->
+    <string name="brand_app_name" translatable="false">Avrora</string>
+    <string name="brand_wordmark" translatable="false">AVRORA</string>
+    <string name="brand_descriptor" translatable="false">ULTRALIGHT MOBILE</string>
+    <string name="brand_slogan">Минимализм. Скорость. Комфорт.</string>
+</resources>

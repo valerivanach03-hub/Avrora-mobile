@@ -1002,7 +1002,11 @@ public class MainActivity extends Activity {
  private void go(String t,boolean entered){
      final long commandAt=SystemClock.elapsedRealtime();
      t=t.trim();if(t.isEmpty()||current==null||active==null||destroying)return;
-     if(entered&&(t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&externalLink(t)!=null))&&handlePlayNavigation(current,active,t,true))return;
+     if(entered&&(t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&externalLink(t)!=null))&&handlePlayNavigation(current,active,t,true)){
+          // Restore the page address and dismiss the editing keyboard after handoff.
+          if(address!=null)address.cancelEditing();
+          return;
+      }
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);

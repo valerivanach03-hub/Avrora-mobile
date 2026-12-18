@@ -46,6 +46,13 @@ final class DownloadSecurity {
             return validSource(next)?next:null;
         }catch(Exception ignored){return null;}
     }
+    // Reject a more dangerous redirect target before contacting its server.
+    // Response headers and file bytes are checked again after connection.
+    static String checkedRedirectTarget(String current,String location,int redirects,int approvedRisk){
+        if(approvedRisk<0||approvedRisk>2)return null;
+        String next=redirectTarget(current,location,redirects);
+        return next!=null&&risk(next,null,null,null)<=approvedRisk?next:null;
+    }
     private static boolean starts(byte[] b,int... signature){
         if(b==null||b.length<signature.length)return false;
         for(int i=0;i<signature.length;i++)if((b[i]&255)!=signature[i])return false;

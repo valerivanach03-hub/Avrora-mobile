@@ -21,6 +21,12 @@ public final class ExternalAppLinkSmokeTest {
         for(String raw:new String[]{"https://youtu.be/dQw4w9WgXcQ?si=abc&redirect=evil","https://www.youtube.com/shorts/invalid","https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=AAAAAAAAAAA","https://www.youtube.com.evil.test/shorts/dQw4w9WgXcQ",null,"file:///tmp/test","content://test/path","javascript:alert(1)","https://t.me.evil.test/durov","https://t.me@evil.test/durov","https://t.me:443/durov","tg://proxy?server=test","tg://resolve?domain=durov&start=test","whatsapp://send?phone=12025550123&text=hello","https://www.youtube.com/watch?v=bad","rustore://profile/paymenthistory","intent://anything#Intent;end"}){
             if(ExternalAppLink.parse(raw)!=null)throw new AssertionError("Unexpected match: "+raw);
         }
+        for(String raw:new String[]{"market://details?id=com.happproxy","https://play.google.com/store/apps/details?id=com.happproxy&hl=ru","market://details?id=com.happproxy&referrer=utm_source%3Dsite"}){
+            if(!"com.happproxy".equals(ExternalAppLink.playAppId(raw)))throw new AssertionError("Rejected Play link: "+raw);
+        }
+        for(String raw:new String[]{null,"market://details?id=com.a&id=com.b","market://details?id=com.a&%69d=com.b","market://details?id=com%2Ea","market://details?id=com.a#fragment","market://details:80?id=com.a","market://details@evil.test?id=com.a","market:details?id=com.a","https://play.google.com.evil.test/store/apps/details?id=com.a","https://play.google.com:443/store/apps/details?id=com.a","https://play.google.com/store/apps/details?%69d=com.a","market://details?id=com.a&hl=ru&hl=en","market://details?id=com.a&","market://details?id=com.a\\x"}){
+            if(ExternalAppLink.playAppId(raw)!=null)throw new AssertionError("Unexpected Play match: "+raw);
+        }
         System.out.println("External application link smoke tests passed");
     }
 }

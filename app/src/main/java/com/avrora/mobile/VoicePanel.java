@@ -24,14 +24,14 @@ final class VoicePanel {
     private TextView status,transcript,hint;
     private MicView mic;
     private Button retry;
-    private boolean listening,waitingPermission;
+    private boolean listening,waitingPermission,permissionReady;
     private int generation;
     private final Runnable timeout=()->fail("Речь не распознана. Попробуйте ещё раз.");
     VoicePanel(MainActivity activity){a=activity;}
     private GradientDrawable shape(int color,int radius,int border){GradientDrawable d=a.rounded(color,radius);if(border!=0)d.setStroke(a.dp(1),border);return d;}
     void open(){
         if(dialog!=null&&dialog.isShowing())return;
-        if(a.isFinishing()||a.isDestroyed())return;
+        if(a.stopped||a.destroying||a.isFinishing()||a.isDestroyed())return;
         ((InputMethodManager)a.getSystemService(MainActivity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(a.address.getWindowToken(),0);
         Dialog d=new Dialog(a);dialog=d;
         LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(a.dp(22),a.dp(20),a.dp(22),a.dp(16));
@@ -47,11 +47,11 @@ final class VoicePanel {
         retry=a.button("Повторить",()->start());retry.setTextSize(15);retry.setVisibility(View.GONE);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,a.dp(44));rlp.bottomMargin=a.dp(6);l.addView(retry,rlp);
         Button cancel=a.button("Отмена",()->close());cancel.setTextSize(15);cancel.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3355d6d5),shape(a.amoled()?0x30101c20:0x301b3036,14,a.amoled()?0x60303e42:0x60455c64),null));l.addView(cancel,new LinearLayout.LayoutParams(-1,a.dp(44)));
         d.setContentView(l);d.setCanceledOnTouchOutside(true);
-        d.setOnDismissListener(x->{if(dialog==d){dialog=null;waitingPermission=false;release();}});
+        d.setOnDismissListener(x->{if(dialog==d){dialog=null;waitingPermission=false;permissionReady=false;release();}});
         d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(380),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}
         start();
     }
-    boolean visible(){return dialog!=null&&dialog.isShowing()&&!a.isFinishing()&&!a.isDestroyed();}
+    boolean visible(){return dialog!=null&&dialog.isShowing()&&!a.stopped&&!a.destroying&&!a.isFinishing()&&!a.isDestroyed();}
     void start(){
         if(!visible()||waitingPermission)return;
         release();retry.setVisibility(View.GONE);transcript.setText("");status.setText("Что найти?");hint.setText("Произнесите поисковый запрос");
@@ -88,10 +88,18 @@ final class VoicePanel {
         default:return "Служба распознавания временно недоступна.";
     }}
     void fail(String text){release();if(!visible())return;status.setText("Попробуйте ещё раз");hint.setText(text);retry.setVisibility(View.VISIBLE);mic.setContentDescription("Повторить голосовой поиск");}
-    void permissionResult(int[] results){waitingPermission=false;if(!visible())return;if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)start();else fail("Разрешите микрофон в настройках Android.");}
+    void permissionResult(int[] results){
+        if(!waitingPermission)return;
+        waitingPermission=false;
+        if(dialog==null||!dialog.isShowing()||a.destroying||a.isFinishing()||a.isDestroyed())return;
+        if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED){
+            if(visible())start();else permissionReady=true;
+        }else if(visible())fail("Разрешите микрофон в настройках Android.");else close();
+    }
+    void onResume(){if(permissionReady){permissionReady=false;if(visible())start();}}
     void release(){generation++;handler.removeCallbacks(timeout);listening=false;if(mic!=null)mic.setListening(false);SpeechRecognizer old=recognizer;recognizer=null;if(old!=null){try{old.cancel();}catch(RuntimeException ignored){}try{old.destroy();}catch(RuntimeException ignored){}}}
-    void close(){waitingPermission=false;release();Dialog d=dialog;dialog=null;if(d!=null)d.dismiss();}
-    void onStop(){if(!waitingPermission)close();}
+    void close(){waitingPermission=false;permissionReady=false;release();Dialog d=dialog;dialog=null;if(d!=null)d.dismiss();}
+    void onStop(){release();if(!waitingPermission)close();}
     final class MicView extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);float level;boolean live;long begin;
         MicView(){super(a);setFocusable(true);}

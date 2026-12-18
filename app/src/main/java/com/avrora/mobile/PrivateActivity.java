@@ -32,6 +32,8 @@ public final class PrivateActivity extends Activity {
     private boolean cleanLinks;
     private AddressField address;
     private boolean closing;
+    private boolean playPromptVisible;
+    private long lastPlayPrompt=-10000L;
     private int bg,panel,fg;
     static boolean supported(){
         try{return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);}
@@ -98,7 +100,11 @@ public final class PrivateActivity extends Activity {
             }
             final boolean filter=prefs.getBoolean("shield",true);
             web.setWebViewClient(new WebViewClient(){
-                @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !BrowserSecurity.validHttps(r.getUrl().toString());}
+                @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                    String url=r.getUrl().toString();
+                    if(r.isForMainFrame()&&handlePlayLink(v,url,r.hasGesture()))return true;
+                    return !BrowserSecurity.validHttps(url);
+                }
                 @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return !BrowserSecurity.validHttps(url);}
                 @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
                 @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
@@ -134,9 +140,39 @@ public final class PrivateActivity extends Activity {
             web.loadDataWithBaseURL(null,"<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#0e131b;color:#e4edef;font:16px sans-serif;padding:24px'><h2 style='color:#55d6d5'>Приватное окно</h2><p>Отдельные cookies и данные сайтов. История не добавляется в обычный браузер.</p><p>Сайты и сеть по-прежнему могут видеть вашу активность. При закрытии запрашивается удаление профиля. Оставшиеся профили удаляются при следующем запуске, когда это позволяет WebView.</p></body></html>","text/html","UTF-8",null);
         }catch(Exception|LinkageError e){Toast.makeText(this,"Не удалось создать приватный профиль",Toast.LENGTH_LONG).show();finish();}
     }
+    // External apps are outside the disposable private profile. Never hand
+    // a website's Intent directly to Android, and always ask before leaving.
+    private boolean handlePlayLink(WebView view,String raw,boolean gesture){
+        if(closing||isFinishing()||web!=view)return false;
+        String id=MainActivity.playAppId(raw);
+        if(id==null)return false;
+        boolean custom=!raw.startsWith("https://");
+        if(!gesture)return custom; // No external launches from background redirects.
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(playPromptVisible||now-lastPlayPrompt<3000L)return custom;
+        lastPlayPrompt=now;playPromptVisible=true;
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle("Открыть Google Play?")
+            .setMessage("Приложение: "+id+"\nPlay Маркет находится вне приватного режима. При выходе из Avrora приватное окно закрывается.")
+            .setNegativeButton("Отмена",null)
+            .setNeutralButton("На сайте",(d,w)->openPlayWebsite(view,id))
+            .setPositiveButton("Открыть",(d,w)->{
+                if(!closing&&!isFinishing()&&web==view&&!MainActivity.launchPlay(this,id))openPlayWebsite(view,id);
+            }).create();
+        dialog.setOnDismissListener(d->playPromptVisible=false);
+        dialog.show();
+        return true;
+    }
+    private void openPlayWebsite(WebView view,String id){
+        if(closing||isFinishing()||web!=view)return;
+        String url="https://play.google.com/store/apps/details?id="+id;
+        address.setPageAddress(url,true);
+        view.loadUrl(url);
+    }
     private void go(){
         if(closing||web==null)return;
         String t=address.getText().toString().trim();if(t.isEmpty())return;
+        if((t.startsWith("market://")||t.startsWith("intent://"))&&handlePlayLink(web,t,true))return;
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
         if(cleanLinks)u=LinkPrivacy.clean(u);

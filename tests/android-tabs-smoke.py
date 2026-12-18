@@ -24,7 +24,14 @@ def find_nodes(*requirements):
                     adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
                     time.sleep(1)
                     continue
-            matches = [next((n for n in nodes if n.get(attribute) == value), None)
+            def matches_requirement(node, value, attribute):
+                actual = node.get(attribute)
+                # Native Android buttons may apply all-caps text transformation.
+                # Keep exact matching for titles, URL text and accessibility labels.
+                if attribute == "text" and node.get("class") == "android.widget.Button":
+                    return actual is not None and actual.casefold() == value.casefold()
+                return actual == value
+            matches = [next((n for n in nodes if matches_requirement(n, value, attribute)), None)
                        for value, attribute in requirements]
             if all(node is not None for node in matches):
                 return matches

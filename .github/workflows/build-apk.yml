@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17, security-1.0.17]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17, security-1.0.17, external-link-security-next]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -101,7 +101,7 @@ jobs:
 
   build:
     needs: checks
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

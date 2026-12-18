@@ -27,6 +27,15 @@ public final class ExternalAppLinkSmokeTest {
         for(String raw:new String[]{null,"market://details?id=com.a&id=com.b","market://details?id=com.a&%69d=com.b","market://details?id=com%2Ea","market://details?id=com.a#fragment","market://details:80?id=com.a","market://details@evil.test?id=com.a","market:details?id=com.a","https://play.google.com.evil.test/store/apps/details?id=com.a","https://play.google.com:443/store/apps/details?id=com.a","https://play.google.com/store/apps/details?%69d=com.a","market://details?id=com.a&hl=ru&hl=en","market://details?id=com.a&","market://details?id=com.a\\x"}){
             if(ExternalAppLink.playAppId(raw)!=null)throw new AssertionError("Unexpected Play match: "+raw);
         }
+        for(String raw:new String[]{"https://play.google.com.evil.test/store/apps/details?id=com.app","https://accounts.google.com.evil.test/","https://t.me@evil.test/","https://youtube.com.evil.test/","https://www.rustore.ru.evil.test/","https://wa.me.evil.test/","https://%74.me.evil.test/","https://T.ME.EVIL.TEST/"}){
+            if(!ExternalAppLink.suspiciousDestination(raw))throw new AssertionError("Deceptive host missed: "+raw);
+        }
+        for(String raw:new String[]{null,"https://play.google.com/store/apps/details?id=com.app","https://www.youtube.com/watch?v=dQw4w9WgXcQ","https://t.me/durov","https://example.org/?next=https://t.me/durov","https://notyoutube.com/","https://support.google.com/","https://пример.рф/","https://google.com./"}){
+            if(ExternalAppLink.suspiciousDestination(raw))throw new AssertionError("False impersonation match: "+raw);
+        }
+        for(boolean gesture:new boolean[]{false,true})for(boolean popup:new boolean[]{false,true})for(boolean redirect:new boolean[]{false,true}){
+            if(ExternalAppLink.directUserAction(gesture,popup,redirect)!=(!redirect&&(gesture||popup)))throw new AssertionError("Redirect gesture policy");
+        }
         System.out.println("External application link smoke tests passed");
     }
 }

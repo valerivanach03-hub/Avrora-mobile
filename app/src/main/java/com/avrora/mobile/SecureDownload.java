@@ -47,7 +47,7 @@ final class SecureDownload {
             String url=original;
             for(int hops=0;;hops++){
                 check();
-                if(!DownloadSecurity.validSource(url))throw new IOException("Подозрительный источник.");
+                if(!DownloadSecurity.validSource(url)){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);throw new IOException("Подозрительный источник.");}
                 HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();connection=c;
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);
                 c.setUseCaches(false);c.setRequestProperty("Accept-Encoding","identity");
@@ -56,13 +56,13 @@ final class SecureDownload {
                 if(status==301||status==302||status==303||status==307||status==308){
                     String next=DownloadSecurity.redirectTarget(url,c.getHeaderField("Location"),hops);
                     c.disconnect();connection=null;
-                    if(next==null){error="Небезопасное или слишком длинное перенаправление.";throw new IOException();}
+                    if(next==null){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);error="Небезопасное или слишком длинное перенаправление.";throw new IOException();}
                     url=next;continue;
                 }
                 if(status!=200)throw new IOException();
                 type=c.getContentType();String disposition=c.getHeaderField("Content-Disposition");
                 if(DownloadSecurity.risk(url,name,disposition,type)>approvedRisk){
-                    error="Сервер изменил тип файла на более опасный.";throw new IOException();
+                    a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);error="Сервер изменил тип файла на более опасный.";throw new IOException();
                 }
                 String encoding=c.getContentEncoding();
                 if(encoding!=null&&!"identity".equalsIgnoreCase(encoding))throw new IOException();
@@ -81,7 +81,7 @@ final class SecureDownload {
                 try(InputStream in=new BufferedInputStream(c.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(partial))){
                     byte[] prefix=DownloadSecurity.readPrefix(in);
                     if(DownloadSecurity.contentRisk(prefix)>approvedRisk){
-                        error="Формат данных опаснее заявленного. Загрузка остановлена.";throw new IOException();
+                        a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);error="Формат данных опаснее заявленного. Загрузка остановлена.";throw new IOException();
                     }
                     out.write(prefix);size=prefix.length;
                     byte[] buffer=new byte[65536];int n;

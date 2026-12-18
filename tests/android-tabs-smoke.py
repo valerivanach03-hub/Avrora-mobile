@@ -131,12 +131,45 @@ def check_external_link_confirmation():
     tap("Адрес или поиск")
     adb("shell", "input", "text", "tg://resolve?domain=durov")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-    find_nodes(("Открыть Telegram?", "text"), ("https://t.me/durov", "text"),
+    find_nodes(("AVRORA  /  ВНЕШНИЙ ПЕРЕХОД", "text"), ("Адрес назначения", "text"),
+               ("Открыть Telegram?", "text"), ("https://t.me/durov", "text"),
                ("На сайте", "text"), ("Открыть", "text"), ("Отмена", "text"))
     tap("Отмена", require=(("Открыть Telegram?", "text"),))
     find_nodes(("Вкладки", "content-desc"), ("Адрес или поиск", "text"))
     open_tabs(3, "Готово")
     print("External Telegram link confirmation and cancellation preserved tab session")
+
+def check_link_security():
+    tap("Главная", "content-desc")
+    tap("Адрес или поиск")
+    adb("shell", "input", "text", "market://details?id=com.example.app")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    find_nodes(("Открыть Google Play?", "text"),
+               ("https://play.google.com/store/apps/details?id=com.example.app", "text"),
+               ("Идентификатор приложения: com.example.app", "text"))
+    tap("Отмена")
+    find_node("Адрес или поиск")
+    # Local negative case: this address must be rejected before any network request.
+    tap("Адрес или поиск")
+    adb("shell", "input", "text", "https://t.me.example.invalid/")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    find_nodes(("Переход заблокирован", "text"), ("Возможная подмена домена", "text"),
+               ("t.me.example.invalid", "text"))
+    tap("Остаться на странице")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    # Return to home explicitly to cancel any address editing.
+    tap("Главная", "content-desc")
+    tap("Меню", "content-desc")
+    tap("Настройки")
+    tap_scroll_setting("Центр безопасности ссылок")
+    find_node("Подмена домена: 1", "content-desc")
+    tap_scroll_setting("Сбросить счётчики")
+    find_node("Подмена домена: 0", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    open_tabs(3, "Готово")
+    print("Link Security warning, counters and reset passed")
 
 def create_tabs():
     for count in range(1, 4):
@@ -191,6 +224,8 @@ if __name__ == "__main__":
         stress_tabs()
     elif sys.argv[1:] == ["external"]:
         check_external_link_confirmation()
+    elif sys.argv[1:] == ["link-security"]:
+        check_link_security()
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
         tap("Меню", "content-desc")
@@ -264,5 +299,5 @@ if __name__ == "__main__":
         open_tabs(3, "Готово")
         print("Normal tab session preserved after private-window attempt")
     else:
-        raise SystemExit("use create, benchmark, verify, stress or external")
+        raise SystemExit("use create, benchmark, verify, stress, external or link-security")
     print("Tab UI check passed:", sys.argv[1])

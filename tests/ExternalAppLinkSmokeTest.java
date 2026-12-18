@@ -36,6 +36,10 @@ public final class ExternalAppLinkSmokeTest {
         for(boolean gesture:new boolean[]{false,true})for(boolean popup:new boolean[]{false,true})for(boolean redirect:new boolean[]{false,true}){
             if(ExternalAppLink.directUserAction(gesture,popup,redirect)!=(!redirect&&(gesture||popup)))throw new AssertionError("Redirect gesture policy");
         }
+        for(boolean gesture:new boolean[]{false,true})for(boolean popup:new boolean[]{false,true})for(boolean redirect:new boolean[]{false,true})for(boolean entered:new boolean[]{false,true}){
+            boolean expected=!redirect&&gesture&&(entered||!popup);
+            if(ExternalAppLink.directPlayAction(gesture,popup,redirect,entered)!=expected)throw new AssertionError("Direct Google Play policy");
+        }
         for(String host:new String[]{"gооgle.com","yоutube.com","tеlegram.org","whаtsapp.com","rustоre.ru","t.mе","wа.me","gооgle.com.evil.test"}){
             String ascii=java.net.IDN.toASCII(host);
             if(!ExternalAppLink.suspiciousDestination("https://"+host+"/"))throw new AssertionError("Unicode lookalike missed: "+host);

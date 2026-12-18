@@ -515,10 +515,27 @@ public class MainActivity extends Activity {
          externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
      }
  }
+ private Dialog deceptiveWarning;
+ private Tab lastDeceptiveTab;
+ private long lastDeceptiveGeneration=-1L,lastDeceptiveWarning=-10000L;
  private boolean blockDeceptiveDestination(WebView view,String url){
      if(!ExternalAppLink.suspiciousDestination(url))return false;
      unsafeBlocked.incrementAndGet();
-     if(view==active)securityNotice("Подозрительный адрес: возможная подмена домена. Переход заблокирован.");
+     if(view!=active||current==null||stopped||destroying||exitCleaning)return true;
+     Tab tab=current;
+     long generation=tab.navigationGeneration,now=SystemClock.elapsedRealtime();
+     if(deceptiveWarning!=null||externalPromptVisible||playPromptVisible||
+             (lastDeceptiveTab==tab&&lastDeceptiveGeneration==generation)||now-lastDeceptiveWarning<5000L)return true;
+     lastDeceptiveTab=tab;lastDeceptiveGeneration=generation;lastDeceptiveWarning=now;
+     String host=ExternalAppLink.warningHost(url);
+     root.post(()->{
+         if(stopped||destroying||exitCleaning||current!=tab||active!=view||tab.web!=view||
+                 tab.navigationGeneration!=generation||deceptiveWarning!=null||externalPromptVisible||playPromptVisible)return;
+         Dialog dialog=ExternalLinkDialog.blocked(this,amoled(),host);
+         deceptiveWarning=dialog;
+         dialog.setOnDismissListener(d->{if(deceptiveWarning==dialog)deceptiveWarning=null;});
+         dialog.show();
+     });
      return true;
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
@@ -530,6 +547,7 @@ public class MainActivity extends Activity {
      tab.playPopupUntil=0L;
      if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
      if(!tab.securityError.isEmpty())return !raw.startsWith("https://");
+     if(deceptiveWarning!=null)return !raw.startsWith("https://");
      boolean userAction=ExternalAppLink.directUserAction(gesture,popupGesture,redirect);
      if(handleExternalNavigation(tab,view,raw,userAction))return true;
      String id=playAppId(raw);

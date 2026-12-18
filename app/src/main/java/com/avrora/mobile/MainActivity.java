@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long playPopupUntil, navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long playPopupUntil, navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); final ExternalAppLink.RedirectBudget redirectBudget=new ExternalAppLink.RedirectBudget(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -155,14 +155,14 @@ public class MainActivity extends Activity {
  });WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
- public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&blockDeceptiveDestination(v,r.getUrl().toString()))return true;if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
+ public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&blockRiskyNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
      if(t.web==v&&!destroying&&sitePopups(t.url)&&ShieldRules.blockedRedirect(t.url,r.getUrl().toString(),r.hasGesture())){
          redirectBlocked.incrementAndGet();
          if(v==active)securityNotice("Рекламное перенаправление заблокировано");
          return true;
      }
      t.homeRequested=false;
- }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(blockDeceptiveDestination(v,url))return true;if(handlePlayNavigation(t,v,url,false,true))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
+ }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(blockRiskyNavigation(t,v,url,false,false))return true;if(handlePlayNavigation(t,v,url,false,true))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
      Uri uri=r.getUrl();
      if(!BrowserSecurity.allowedResourceScheme(uri.getScheme())){
@@ -518,25 +518,41 @@ public class MainActivity extends Activity {
  private Dialog deceptiveWarning;
  private Tab lastDeceptiveTab;
  private long lastDeceptiveGeneration=-1L,lastDeceptiveWarning=-10000L;
+ private boolean blockRiskyNavigation(Tab source,WebView view,String url,boolean gesture,boolean redirect){
+     if(source==null||source.web!=view||destroying)return false;
+     boolean excessive=source.redirectBudget.blocked(redirect,gesture,SystemClock.elapsedRealtime());
+     if(blockDeceptiveDestination(view,url))return true;
+     if(!excessive)return false;
+     showBlockedDestination(view,ExternalAppLink.warningHost(url),"Слишком много перенаправлений","За короткое время обнаружена длинная цепочка серверных переходов. Avrora остановила загрузку; это не обязательно означает фишинг.");
+     return true;
+ }
  private boolean blockDeceptiveDestination(WebView view,String url){
-     if(!ExternalAppLink.suspiciousDestination(url))return false;
+     if(ExternalAppLink.suspiciousDestination(url)){
+         showBlockedDestination(view,ExternalAppLink.warningHost(url),"Возможная подмена домена","Адрес содержит признаки имитации известного сервиса. Avrora остановила переход.");
+         return true;
+     }
+     String nested=ExternalAppLink.suspiciousNestedHost(url);
+     if(nested==null)return false;
+     showBlockedDestination(view,nested,"Подозрительный вложенный адрес","В параметре перенаправления обнаружен домен с признаками подмены. Avrora не стала открывать ссылку.");
+     return true;
+ }
+ private void showBlockedDestination(WebView view,String host,String reason,String explanation){
      unsafeBlocked.incrementAndGet();
-     if(view!=active||current==null||stopped||destroying||exitCleaning)return true;
+     if(view!=active||current==null||stopped||destroying||exitCleaning)return;
      Tab tab=current;
      long generation=tab.navigationGeneration,now=SystemClock.elapsedRealtime();
      if(deceptiveWarning!=null||externalPromptVisible||playPromptVisible||
-             (lastDeceptiveTab==tab&&lastDeceptiveGeneration==generation)||now-lastDeceptiveWarning<5000L)return true;
+             (lastDeceptiveTab==tab&&lastDeceptiveGeneration==generation)||now-lastDeceptiveWarning<5000L)return;
      lastDeceptiveTab=tab;lastDeceptiveGeneration=generation;lastDeceptiveWarning=now;
-     String host=ExternalAppLink.warningHost(url);
      root.post(()->{
          if(stopped||destroying||exitCleaning||current!=tab||active!=view||tab.web!=view||
                  tab.navigationGeneration!=generation||deceptiveWarning!=null||externalPromptVisible||playPromptVisible)return;
-         Dialog dialog=ExternalLinkDialog.blocked(this,amoled(),host);
+         Dialog dialog=ExternalLinkDialog.blocked(this,amoled(),host,reason,explanation);
          deceptiveWarning=dialog;
          dialog.setOnDismissListener(d->{if(deceptiveWarning==dialog)deceptiveWarning=null;});
          dialog.show();
      });
-     return true;
+     return;
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
      return handlePlayNavigation(tab,view,raw,gesture,false);
@@ -994,7 +1010,7 @@ public class MainActivity extends Activity {
      setPageBackground(current,Color.TRANSPARENT);
  }
  String logoData(){if(cachedLogo!=null)return cachedLogo;cachedLogo="";try(InputStream in=getResources().openRawResource(R.drawable.logo);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);cachedLogo=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}catch(IOException ignored){}return cachedLogo;}
- void home(){if(current==null||active==null)return;cancelWebFile();revealChrome();clearViewport(current);current.sessionHistoryValid=false;current.archivedBack.clear();current.lastKnownBack.clear();current.resetNativeBack=false;clearSecurityError(current);current.homeRequested=true;current.loadStarted=-1L;current.visiblePageMs=-1L;current.finishedPageMs=-1L;active.stopLoading();current.navigationGeneration++;current.showingHome=true;current.url="";current.title="";current.quickRevision=quick().revision();updateBackdrop(true);active.loadDataWithBaseURL(null,homeHtml(),"text/html","UTF-8",null);setAddressText("",true);saveSession();}
+ void home(){if(current==null||active==null)return;current.redirectBudget.reset();cancelWebFile();revealChrome();clearViewport(current);current.sessionHistoryValid=false;current.archivedBack.clear();current.lastKnownBack.clear();current.resetNativeBack=false;clearSecurityError(current);current.homeRequested=true;current.loadStarted=-1L;current.visiblePageMs=-1L;current.finishedPageMs=-1L;active.stopLoading();current.navigationGeneration++;current.showingHome=true;current.url="";current.title="";current.quickRevision=quick().revision();updateBackdrop(true);active.loadDataWithBaseURL(null,homeHtml(),"text/html","UTF-8",null);setAddressText("",true);saveSession();}
  private String cachedHomeHtml,homeWallCss,homeTiles;
  private int homePalette;
  private void clearHomeHtml(){cachedHomeHtml=null;homeWallCss=null;homeTiles=null;}
@@ -1124,6 +1140,7 @@ public class MainActivity extends Activity {
           return;
       }
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
+     current.redirectBudget.reset();
      if(blockDeceptiveDestination(active,u))return;
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);

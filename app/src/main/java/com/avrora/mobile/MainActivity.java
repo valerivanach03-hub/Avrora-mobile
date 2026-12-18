@@ -557,6 +557,7 @@ public class MainActivity extends Activity {
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture,boolean redirect){
      if(tab==null||view==null)return false;
+     boolean initialPopup=tab.url.isEmpty()&&!tab.openerId.isEmpty();
      boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
      tab.playPopupUntil=0L;
      if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
@@ -569,12 +570,18 @@ public class MainActivity extends Activity {
      boolean custom=!raw.startsWith("https://");
      int mode=externalMode("com.android.vending");
      if(playPromptVisible||externalPromptVisible)return custom;
-     if(!userAction)return custom;
-     if(mode==EXTERNAL_WEB){
-         if(custom&&userAction)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
+     boolean directPlay=ExternalAppLink.directPlayAction(gesture,initialPopup,redirect);
+     if(!directPlay){
+         // A new window can display the store website, but cannot inherit
+         // permission to launch the installed Play Store app.
+         if(custom&&initialPopup&&userAction)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
          return custom;
      }
-     if(mode==EXTERNAL_AUTO&&userAction){
+     if(mode==EXTERNAL_WEB){
+         if(custom)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
+         return custom;
+     }
+     if(mode==EXTERNAL_AUTO){
          if(!custom){
              if(!launchPlay(this,id))return false;
              markExternalPopup(tab);

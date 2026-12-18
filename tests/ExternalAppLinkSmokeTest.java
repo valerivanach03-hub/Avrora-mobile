@@ -36,6 +36,17 @@ public final class ExternalAppLinkSmokeTest {
         for(boolean gesture:new boolean[]{false,true})for(boolean popup:new boolean[]{false,true})for(boolean redirect:new boolean[]{false,true}){
             if(ExternalAppLink.directUserAction(gesture,popup,redirect)!=(!redirect&&(gesture||popup)))throw new AssertionError("Redirect gesture policy");
         }
+        for(String host:new String[]{"gооgle.com","yоutube.com","teӏegram.org","whаtsapp.com","rustоre.ru","t.mе","wа.me","gооgle.com.evil.test"}){
+            String ascii=java.net.IDN.toASCII(host);
+            if(!ExternalAppLink.suspiciousDestination("https://"+host+"/"))throw new AssertionError("Unicode lookalike missed: "+host);
+            if(!ExternalAppLink.suspiciousDestination("https://"+ascii+"/"))throw new AssertionError("Punycode lookalike missed: "+ascii);
+            if(!ascii.equals(ExternalAppLink.warningHost("https://"+ascii+"/?secret=123")))throw new AssertionError("Unsafe display host");
+        }
+        for(String host:new String[]{"пример.рф","bücher.de","ελλάδα.gr","google.com","youtube.com","notyoutube.com"}){
+            if(ExternalAppLink.suspiciousDestination("https://"+host+"/"))throw new AssertionError("Unexpected block: "+host);
+        }
+        if(!"evil.test".equals(ExternalAppLink.warningHost("https://secret@evil.test/path?token=123")))throw new AssertionError("Credentials leaked into display host");
+        if(!"".equals(ExternalAppLink.warningHost("not a URL")))throw new AssertionError("Invalid warning host");
         System.out.println("External application link smoke tests passed");
     }
 }

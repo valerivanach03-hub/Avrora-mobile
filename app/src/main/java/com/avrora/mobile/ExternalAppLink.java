@@ -9,6 +9,30 @@ final class ExternalAppLink {
         this.label=label;this.packageName=packageName;this.appUrl=appUrl;this.webUrl=webUrl;
     }
     private static boolean matches(String s,String regex){return s!=null&&s.matches(regex);}
+    // Only canonical app details; no fragments, encoded keys, duplicate IDs,
+    // user info, alternate ports or opaque URI forms.
+    static String playAppId(String raw){
+        if(raw==null||raw.length()>2048||raw.indexOf('\\')>=0)return null;
+        try{
+            URI uri=new URI(raw);
+            String scheme=uri.getScheme(),host=uri.getRawAuthority(),path=uri.getRawPath();
+            if(uri.getRawFragment()!=null||uri.getRawUserInfo()!=null)return null;
+            boolean market="market".equals(scheme)&&"details".equals(host)&&(path==null||path.isEmpty()||"/".equals(path));
+            boolean web="https".equals(scheme)&&"play.google.com".equals(host)&&"/store/apps/details".equals(path)&&BrowserSecurity.validHttps(raw);
+            if(!market&&!web)return null;
+            String query=uri.getRawQuery(),id=null;
+            if(query==null)return null;
+            java.util.HashSet<String> seen=new java.util.HashSet<>();
+            for(String part:query.split("&",-1)){
+                int equals=part.indexOf('=');
+                if(equals<=0)return null;
+                String key=part.substring(0,equals),value=part.substring(equals+1);
+                if(!matches(key,"[A-Za-z][A-Za-z0-9_]{0,63}")||!seen.add(key))return null;
+                if("id".equals(key))id=value;
+            }
+            return matches(id,"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")&&id.length()<=255?id:null;
+        }catch(Exception ignored){return null;}
+    }
     static ExternalAppLink parse(String raw){
         if(raw==null||raw.length()>2048||raw.indexOf('\\')>=0)return null;
         try{

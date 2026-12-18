@@ -1141,7 +1141,7 @@ public class MainActivity extends Activity {
      }
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
      current.redirectBudget.reset();
-     if(blockDeceptiveDestination(active,u))return;
+     if(blockDeceptiveDestination(active,u)){if(entered&&address!=null)address.cancelEditing();return;}
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);
      cancelWebFile();

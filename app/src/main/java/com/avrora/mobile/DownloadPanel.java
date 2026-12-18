@@ -39,23 +39,39 @@ final class DownloadPanel {
         return name;
     }
     private BlobDownload blob;
+    private Dialog downloadConfirmation;
     void offer(android.webkit.WebView source,String url,String agent,String disposition,String mime,long length){
-        if(!alive())return;
+        if(!alive()||a.stopped||source==null||source!=a.active||a.current==null||a.current.web!=source||!a.current.securityError.isEmpty())return;
+        if(downloadConfirmation!=null||(blob!=null&&blob.busy())){toast("Завершите текущее подтверждение загрузки.");return;}
         if(url!=null&&url.startsWith("blob:")){
             if(blob!=null&&blob.busy()){toast("Дождитесь завершения текущей загрузки.");return;}
             if(manager==null){toast("Системная служба загрузок недоступна.");return;}
             blob=new BlobDownload(a,manager,this::show);
             String name=safeName(URLUtil.guessFileName("https://download.invalid/file",disposition,mime));
-            blob.offer(source,url,name,mime,length);return;
+            blob.offer(source,url,name,mime,length,DownloadSecurity.risk(url,name,disposition,mime));return;
         }
         if(!valid(url)){toast(url!=null&&url.startsWith("http:")?"Незащищённая HTTP-загрузка заблокирована. Нужна HTTPS-ссылка.":"Этот тип ссылки пока не поддерживается.");return;}
         if(manager==null){toast("Системная служба загрузок недоступна.");return;}
         String name=safeName(URLUtil.guessFileName(url,disposition,mime));
-        String host=Uri.parse(url).getHost();
-        Dialog confirmation=DownloadConfirm.create(a,name,host,length,false,()->enqueue(url,agent,name));DownloadConfirm.show(a,confirmation);
+        if(!DownloadSecurity.validSource(url)){toast("Подозрительный источник файла. Загрузка заблокирована.");return;}
+        final MainActivity.Tab tab=a.current;
+        final long navigation=tab.navigationGeneration;
+        final String page=source.getUrl();
+        String host=ExternalAppLink.warningHost(url);
+        int risk=DownloadSecurity.risk(url,name,disposition,mime);
+        Dialog confirmation=DownloadConfirm.create(a,name,host,length,false,risk,()->{
+            if(!alive()||a.stopped||a.current!=tab||a.active!=source||tab.web!=source||
+                tab.navigationGeneration!=navigation||!Objects.equals(page,source.getUrl())||!tab.securityError.isEmpty()){
+                toast("Страница изменилась. Выберите файл заново.");return;
+            }
+            enqueue(url,agent,name);
+        });
+        downloadConfirmation=confirmation;
+        confirmation.setOnDismissListener(d->{if(downloadConfirmation==confirmation)downloadConfirmation=null;});
+        DownloadConfirm.show(a,confirmation);
     }
     private void enqueue(String url,String agent,String name){
-        if(!valid(url))return;
+        if(!alive()||a.stopped||!DownloadSecurity.validSource(url))return;
         try{
             DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));
             request.setTitle(name);request.setDescription("AVRORA · Загрузка файла");
@@ -169,6 +185,19 @@ final class DownloadPanel {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=a.dp(8);list.addView(card,lp);
     }
     private void open(Entry e){
+        if(!alive()||a.stopped||!e.complete())return;
+        try{
+            int risk=DownloadSecurity.risk(null,e.title,null,manager.getMimeTypeForDownloadedFile(e.id));
+            if(risk>0){
+                new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
+                    .setMessage(DownloadSecurity.warning(risk)).setNegativeButton("Отмена",null)
+                    .setPositiveButton("Открыть",(d,w)->openConfirmed(e)).show();return;
+            }
+            openConfirmed(e);
+        }catch(Exception ex){toast("Не удалось проверить тип файла.");}
+    }
+    private void openConfirmed(Entry e){
+        if(!alive()||a.stopped||!e.complete())return;
         try{Uri uri=manager.getUriForDownloadedFile(e.id);if(uri==null)throw new IllegalStateException();String mime=manager.getMimeTypeForDownloadedFile(e.id);
             Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,mime==null?"*/*":mime);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Файл",uri));a.startActivity(i);
         }catch(Exception ex){toast("Не удалось открыть файл. Возможно, он удалён или нет подходящего приложения.");}
@@ -179,5 +208,5 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
-    void close(){if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+    void close(){if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

@@ -195,28 +195,83 @@ final class DownloadPanel {
         final int openGeneration=generation;
         new Thread(()->{
             int risk=-1;
-            try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(e.id))){
-                risk=Math.max(DownloadSecurity.risk(null,e.title,null,manager.getMimeTypeForDownloadedFile(e.id)),DownloadSecurity.contentRisk(DownloadSecurity.readPrefix(in)));
-            }catch(Exception ignored){}
+            DownloadedApk.Result apk=null;
+            try{
+                String mime=manager.getMimeTypeForDownloadedFile(e.id);
+                byte[] prefix;
+                try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(e.id))){
+                    prefix=DownloadSecurity.readPrefix(in);
+                }
+                risk=Math.max(DownloadSecurity.risk(null,e.title,null,mime),DownloadSecurity.contentRisk(prefix));
+                boolean claimed=DownloadedApk.claimedApk(e.title,mime);
+                boolean zip=prefix.length>=4&&prefix[0]==0x50&&prefix[1]==0x4b&&
+                    ((prefix[2]==3&&prefix[3]==4)||(prefix[2]==5&&prefix[3]==6)||(prefix[2]==7&&prefix[3]==8));
+                if(claimed||zip)apk=DownloadedApk.inspect(a,manager,e.id,claimed);
+            }catch(Exception ignored){risk=-1;if(apk!=null){apk.discard();apk=null;}}
             final int checked=risk;
+            final DownloadedApk.Result inspected=apk;
             handler.post(()->{
                 checkingFile=false;
-                if(!alive()||a.stopped||generation!=openGeneration||dialog==null||!dialog.isShowing())return;
-                if(checked<0){toast("Не удалось проверить формат файла.");return;}
+                if(!alive()||a.stopped||generation!=openGeneration||dialog==null||!dialog.isShowing()){
+                    if(inspected!=null)inspected.discard();return;
+                }
+                if(checked<0){toast("Не удалось проверить файл или установочный пакет.");return;}
+                if(inspected!=null){showApkInspection(inspected,openGeneration);return;}
                 if(checked>0){
                     AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
                         .setMessage(DownloadSecurity.warning(checked)).setNegativeButton("Отмена",null)
                         .setPositiveButton("Открыть",(d,w)->openConfirmed(e)).create();
-                    warning.show();
-                    Button yes=warning.getButton(DialogInterface.BUTTON_POSITIVE);
-                    yes.setFilterTouchesWhenObscured(true);
-                    yes.setOnTouchListener((v,event)->(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_OBSCURED)!=0||
-                        (Build.VERSION.SDK_INT>=29&&(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)!=0));
-                    return;
+                    warning.show();protectConfirmation(warning);return;
                 }
                 openConfirmed(e);
             });
         },"avrora-file-format-check").start();
+    }
+    private void protectConfirmation(AlertDialog warning){
+        Button yes=warning.getButton(DialogInterface.BUTTON_POSITIVE);
+        if(yes==null)return;
+        yes.setFilterTouchesWhenObscured(true);
+        yes.setOnTouchListener((v,event)->(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_OBSCURED)!=0||
+            (Build.VERSION.SDK_INT>=29&&(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)!=0));
+    }
+    private Dialog apkInspection;
+    private void showApkInspection(DownloadedApk.Result apk,int openGeneration){
+        if(apkInspection!=null){apk.discard();return;}
+        boolean blocked=apk.status==ApkSignerPolicy.Status.DIFFERENT||apk.status==ApkSignerPolicy.Status.INVALID;
+        String status;
+        switch(apk.status){
+            case MATCH:status="Текущие сертификаты совпадают с доступным установленным приложением.";break;
+            case DIFFERENT:status="Сертификаты не совпадают с установленным приложением или официальной подписью Avrora. Переход к установке заблокирован.";break;
+            case INVALID:status="Не удалось получить корректные сведения о сертификатах. Переход к установке заблокирован.";break;
+            default:status="Нет доступных сведений об установленном приложении. Доверие к издателю не подтверждено.";
+        }
+        String version=apk.version.replaceAll("[\\p{Cntrl}\\p{Cf}]","_");
+        if(version.length()>120)version=version.substring(0,120);
+        String fingerprints=apk.fingerprint;
+        if(fingerprints.length()>1024)fingerprints=fingerprints.substring(0,1024)+"…";
+        String body="Пакет: "+apk.packageName+"\nВерсия: "+version+"\n\n"+status+
+            "\n\nSHA-256 сертификатов:\n"+(fingerprints.isEmpty()?"Нет данных":fingerprints)+
+            "\n\nSHA-256 файла:\n"+apk.sha256+
+            "\n\nОкончательную проверку подписи выполняет Android при установке. Это не антивирусная проверка.";
+        final boolean[] handedOff={false};
+        AlertDialog.Builder builder=new AlertDialog.Builder(a,a.dialogTheme())
+            .setTitle(blocked?"Установка заблокирована":"Сведения об APK")
+            .setMessage(body).setNegativeButton(blocked?"Закрыть":"Отмена",null);
+        if(!blocked)builder.setPositiveButton("К установщику",(d,w)->{
+            if(!alive()||a.stopped||generation!=openGeneration)return;
+            try{
+                Uri uri=Uri.parse("content://"+a.getPackageName()+".inspectedapks/"+apk.file.getName());
+                Intent i=new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri,"application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(ClipData.newRawUri("APK",uri));
+                a.startActivity(i);handedOff[0]=true;
+            }catch(Exception ex){toast("Не удалось открыть установщик Android.");}
+        });
+        AlertDialog warning=builder.create();apkInspection=warning;
+        warning.setCanceledOnTouchOutside(false);
+        warning.setOnDismissListener(d->{if(apkInspection==warning)apkInspection=null;if(!handedOff[0])apk.discard();});
+        warning.show();protectConfirmation(warning);
     }
     private void openConfirmed(Entry e){
         if(!alive()||a.stopped||!e.complete())return;
@@ -230,5 +285,5 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
-    void close(){if(secure!=null)secure.close();if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+    void close(){if(apkInspection!=null)apkInspection.dismiss();if(secure!=null)secure.close();if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

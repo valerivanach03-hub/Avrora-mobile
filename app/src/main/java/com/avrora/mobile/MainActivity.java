@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long playPopupUntil, navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -155,14 +155,14 @@ public class MainActivity extends Activity {
  });WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
- public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
+ public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
      if(t.web==v&&!destroying&&sitePopups(t.url)&&ShieldRules.blockedRedirect(t.url,r.getUrl().toString(),r.hasGesture())){
          redirectBlocked.incrementAndGet();
          if(v==active)securityNotice("Рекламное перенаправление заблокировано");
          return true;
      }
      t.homeRequested=false;
- }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(!secureUrl(url))return true;t.homeRequested=false;return false;}
+ }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(handlePlayNavigation(t,v,url,false))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
      Uri uri=r.getUrl();
      if(!BrowserSecurity.allowedResourceScheme(uri.getScheme())){
@@ -322,10 +322,85 @@ public class MainActivity extends Activity {
      if(destroying||source.web!=view||view!=active||message==null||!(message.obj instanceof WebView.WebViewTransport)||pages.size()>=MAX_TABS)return false;
      if(!BrowserSecurity.allowPopup(gesture,secureUrl(source.url)&&source.securityError.isEmpty())){popupBlocked.incrementAndGet();return false;}
      long now=SystemClock.elapsedRealtime();if(sitePopups(source.url)&&now-lastPopupTime<1000){popupBlocked.incrementAndGet();return false;}lastPopupTime=now;
-     Tab tab=new Tab();tab.openerId=source.id;tab.quickRevision=quick().revision();pages.add(tab);
+     Tab tab=new Tab();tab.openerId=source.id;tab.playPopupUntil=now+3000L;tab.quickRevision=quick().revision();pages.add(tab);
      WebView child=createWeb(tab);
      ((WebView.WebViewTransport)message.obj).setWebView(child);
      select(tab);message.sendToTarget();return true;
+ }
+ // Only hand validated Google Play app details to the official store.
+ // Never launch an Intent supplied by a website or relax HTTPS resource policy.
+ private static String playAppId(String raw){
+     if(raw==null||raw.length()>16384)return null;
+     try{
+         Uri u;
+         if(raw.startsWith("intent://")){
+             Intent parsed=Intent.parseUri(raw,Intent.URI_INTENT_SCHEME);
+             if(!"com.android.vending".equals(parsed.getPackage()))return null;
+             u=parsed.getData();
+         }else u=Uri.parse(raw);
+         if(u==null||!u.isHierarchical())return null;
+         boolean market="market".equals(u.getScheme())&&"details".equals(u.getEncodedAuthority())&&(u.getEncodedPath()==null||u.getEncodedPath().isEmpty()||"/".equals(u.getEncodedPath()));
+         boolean web="https".equals(u.getScheme())&&"play.google.com".equals(u.getEncodedAuthority())&&"/store/apps/details".equals(u.getEncodedPath())&&BrowserSecurity.validHttps(u.toString());
+         if(!market&&!web)return null;
+         java.util.List<String> ids=u.getQueryParameters("id");
+         if(ids.size()!=1)return null;
+         String id=ids.get(0);
+         return id.length()<=255&&id.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")?id:null;
+     }catch(Exception e){return null;}
+ }
+ private boolean launchPlay(String id){
+     try{
+         Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id="+id));
+         intent.setPackage("com.android.vending");
+         intent.addCategory(Intent.CATEGORY_BROWSABLE);
+         startActivity(intent);
+         return true;
+     }catch(ActivityNotFoundException|SecurityException e){return false;}
+ }
+ private boolean playPromptVisible;
+ private long lastPlayPrompt=-10000L;
+ private void finishPlayNavigation(Tab tab,WebView view,String id,boolean custom){
+     if(destroying||stopped||current!=tab||active!=view||tab.web!=view)return;
+     if(launchPlay(id)){
+         // A target=_blank click must not leave a blank tab behind.
+         if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
+             if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
+         });
+     }else if(custom){
+         root.post(()->{
+             if(!destroying&&current==tab&&active==view)go("https://play.google.com/store/apps/details?id="+id);
+         });
+     }
+ }
+ private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
+     boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
+     tab.playPopupUntil=0L;
+     if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
+     String id=playAppId(raw);
+     if(id==null)return false;
+     boolean custom=!raw.startsWith("https://");
+     if(gesture||popupGesture){
+         if(!custom){
+             if(!launchPlay(id))return false; // Keep the original HTTPS URL.
+             if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
+                 if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
+             });
+         }else finishPlayNavigation(tab,view,id,true);
+         return true;
+     }
+     // Redirects and legacy WebView callbacks do not reliably carry a gesture.
+     // HTTPS stays in the browser; a custom store link needs explicit consent.
+     if(!custom)return false;
+     long now=SystemClock.elapsedRealtime();
+     if(!secureUrl(tab.url)||!tab.securityError.isEmpty()||playPromptVisible||now-lastPlayPrompt<3000L)return true;
+     lastPlayPrompt=now;playPromptVisible=true;
+     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть Google Play?")
+         .setMessage(id)
+         .setNegativeButton("Отмена",null)
+         .setPositiveButton("Открыть",(d,w)->finishPlayNavigation(tab,view,id,true)).create();
+     dialog.setOnDismissListener(d->playPromptVisible=false);
+     dialog.show();
+     return true;
  }
  void finishHomeTransition(Tab t,WebView v){if(t.web!=v||t.homeRequested||!t.showingHome||!secureUrl(t.url))return;t.showingHome=false;setPageBackground(t,bg);if(v==active){updateBackdrop(false);setAddressText(t.url,false);}}
  void cancelPendingViewport(WebView web){if(current!=null&&current.web==web&&current.viewportPending){clearViewport(current);scheduleSessionSave();}}
@@ -863,6 +938,7 @@ public class MainActivity extends Activity {
  private void go(String t,boolean entered){
      final long commandAt=SystemClock.elapsedRealtime();
      t=t.trim();if(t.isEmpty()||current==null||active==null||destroying)return;
+     if(entered&&(t.startsWith("market://")||t.startsWith("intent://"))&&handlePlayNavigation(current,active,t,true))return;
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);

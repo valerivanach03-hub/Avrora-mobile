@@ -2,7 +2,7 @@ name: Build Avrora Mobile APK
 
 on:
   push:
-    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17, security-1.0.17, external-link-security-next]
+    branches: [main, performance-next, shield-next, privacy-next, build-speed-next, address-next, build-speed-1.0.17, security-1.0.17, external-link-security-next, security-audit-3]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next' || github.ref == 'refs/heads/security-audit-3') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -75,6 +75,8 @@ jobs:
         run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
+      - name: Test signed release metadata gate
+        run: python3 .github/scripts/test_release_integrity.py
       - name: Verify complete update history
         run: python3 tests/check-release-history.py
       - name: Test frame report parser and smoke script syntax
@@ -101,7 +103,7 @@ jobs:
 
   build:
     needs: checks
-    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
+    if: github.ref == 'refs/heads/main' || ((github.ref == 'refs/heads/performance-next' || github.ref == 'refs/heads/shield-next' || github.ref == 'refs/heads/privacy-next' || github.ref == 'refs/heads/build-speed-next' || github.ref == 'refs/heads/address-next' || github.ref == 'refs/heads/build-speed-1.0.17' || github.ref == 'refs/heads/security-1.0.17' || github.ref == 'refs/heads/external-link-security-next' || github.ref == 'refs/heads/security-audit-3') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-candidate]'))) 
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -373,7 +375,13 @@ jobs:
           APK="$(find . -maxdepth 1 -name 'Avrora-Mobile-*.apk' -print -quit)"
           test -f "$APK"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already published; preserving existing signed asset."
+            echo "Release already published; verifying existing signed asset."
           else
             gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$(basename "$APK" .apk) · $GITHUB_RUN_NUMBER" --notes-file app/src/main/assets/release_notes.txt
           fi
+          # Independently check the bytes served by the release.
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR"' EXIT
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$APK")" --dir "$VERIFY_DIR"
+          cmp "$APK" "$VERIFY_DIR/$(basename "$APK")"
+          echo "Published APK matches the exact signed and tested artifact."

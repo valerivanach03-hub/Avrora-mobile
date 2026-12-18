@@ -102,7 +102,7 @@ public final class PrivateActivity extends Activity {
             web.setWebViewClient(new WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                     String url=r.getUrl().toString();
-                    if(r.isForMainFrame()&&blockDeceptiveDestination(url))return true;
+                    if(r.isForMainFrame()&&blockRiskyNavigation(url,r.hasGesture(),android.os.Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;
                     if(r.isForMainFrame()&&handlePlayLink(v,url,ExternalAppLink.directUserAction(r.hasGesture(),false,android.os.Build.VERSION.SDK_INT>=24&&r.isRedirect())))return true;
                     return !BrowserSecurity.validHttps(url);
                 }
@@ -143,26 +143,42 @@ public final class PrivateActivity extends Activity {
     }
     // External apps are outside the disposable private profile. Never hand
     // a website's Intent directly to Android, and always ask before leaving.
+    private final ExternalAppLink.RedirectBudget redirectBudget=new ExternalAppLink.RedirectBudget();
     private android.app.Dialog deceptiveWarning;
     private long lastDeceptiveWarning=-10000L;
     private String lastDeceptivePage;
+    private boolean blockRiskyNavigation(String url,boolean gesture,boolean redirect){
+        boolean excessive=redirectBudget.blocked(redirect,gesture,android.os.SystemClock.elapsedRealtime());
+        if(blockDeceptiveDestination(url))return true;
+        if(!excessive)return false;
+        showBlockedDestination(ExternalAppLink.warningHost(url),"Слишком много перенаправлений","За короткое время обнаружена длинная цепочка серверных переходов. Avrora остановила загрузку; это не обязательно означает фишинг.");
+        return true;
+    }
     private boolean blockDeceptiveDestination(String url){
-        if(!ExternalAppLink.suspiciousDestination(url))return false;
-        if(closing||isFinishing()||web==null||deceptiveWarning!=null||playPromptVisible)return true;
+        if(ExternalAppLink.suspiciousDestination(url)){
+            showBlockedDestination(ExternalAppLink.warningHost(url),"Возможная подмена домена","Адрес содержит признаки имитации известного сервиса. Avrora остановила переход.");
+            return true;
+        }
+        String nested=ExternalAppLink.suspiciousNestedHost(url);
+        if(nested==null)return false;
+        showBlockedDestination(nested,"Подозрительный вложенный адрес","В параметре перенаправления обнаружен домен с признаками подмены. Avrora не стала открывать ссылку.");
+        return true;
+    }
+    private void showBlockedDestination(String host,String reason,String explanation){
+        if(closing||isFinishing()||web==null||deceptiveWarning!=null||playPromptVisible)return;
         long now=android.os.SystemClock.elapsedRealtime();
         WebView source=web;
         String original=source.getUrl();
-        if(now-lastDeceptiveWarning<5000L||(lastDeceptiveWarning>=0&&java.util.Objects.equals(lastDeceptivePage,original)))return true;
+        if(now-lastDeceptiveWarning<5000L||(lastDeceptiveWarning>=0&&java.util.Objects.equals(lastDeceptivePage,original)))return;
         lastDeceptiveWarning=now;lastDeceptivePage=original;
-        String host=ExternalAppLink.warningHost(url);
         source.post(()->{
             if(closing||isFinishing()||web!=source||!java.util.Objects.equals(original,source.getUrl())||deceptiveWarning!=null||playPromptVisible)return;
-            android.app.Dialog dialog=ExternalLinkDialog.blocked(this,bg==Color.BLACK,host);
+            android.app.Dialog dialog=ExternalLinkDialog.blocked(this,bg==Color.BLACK,host,reason,explanation);
             deceptiveWarning=dialog;
             dialog.setOnDismissListener(d->{if(deceptiveWarning==dialog)deceptiveWarning=null;});
             dialog.show();
         });
-        return true;
+        return;
     }
     private boolean handlePlayLink(WebView view,String raw,boolean gesture){
         if(closing||isFinishing()||web!=view)return false;
@@ -216,6 +232,7 @@ public final class PrivateActivity extends Activity {
         String t=address.getText().toString().trim();if(t.isEmpty())return;
         if((t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&MainActivity.externalLink(t)!=null))&&handlePlayLink(web,t,true))return;
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
+        redirectBudget.reset();
         if(blockDeceptiveDestination(u))return;
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
         if(cleanLinks)u=LinkPrivacy.clean(u);

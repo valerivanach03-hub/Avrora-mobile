@@ -1076,9 +1076,9 @@ public class MainActivity extends Activity {
      if(authority.equals(getPackageName())||authority.startsWith(getPackageName()+"."))return false;
      try{
          android.content.pm.ProviderInfo provider=getPackageManager().resolveContentProvider(authority,0);
-         if(provider!=null&&getPackageName().equals(provider.packageName))return false;
          // A picker must grant read access to the specific returned content.
-         return checkUriPermission(u,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+         boolean granted=checkUriPermission(u,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+         return SitePermissionPolicy.pickerAuthorityAllowed(authority,getPackageName(),provider==null?null:provider.packageName,granted);
      }catch(RuntimeException denied){return false;}
  }
  boolean validPhoto(Uri u){if(!validContentUri(u))return false;try{String type=getContentResolver().getType(u);return type!=null&&type.startsWith("image/");}catch(RuntimeException e){return false;}}

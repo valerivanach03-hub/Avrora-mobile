@@ -121,6 +121,60 @@ final class ExternalAppLink {
     static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
         return !redirect&&(gesture||popupGesture);
     }
+    // Parse the small intent URI subset we support without Android Intent.parseUri.
+    // No components, selectors, flags, arbitrary extras or supplied fallback URLs
+    // are ever interpreted or forwarded to Android.
+    static final class IntentTarget {
+        final String data,packageName;
+        IntentTarget(String data,String packageName){this.data=data;this.packageName=packageName;}
+    }
+    static IntentTarget intentTarget(String raw){
+        if(raw==null||raw.length()>4096||!raw.startsWith("intent://")||raw.indexOf('\\')>=0)return null;
+        for(int i=0;i<raw.length();i++)if(Character.isISOControl(raw.charAt(i))||Character.isWhitespace(raw.charAt(i)))return null;
+        int marker=raw.indexOf("#Intent;");
+        if(marker<0||raw.indexOf('#')!=marker||!raw.endsWith(";end"))return null;
+        String scheme=null,pkg=null;
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        for(String field:raw.substring(marker+8,raw.length()-4).split(";",-1)){
+            int eq=field.indexOf('=');
+            if(eq<=0)return null;
+            String key=field.substring(0,eq),value=field.substring(eq+1);
+            if(value.isEmpty()||!seen.add(key))return null;
+            switch(key){
+                case "scheme":
+                    if(!matches(value,"https|market|tg|whatsapp|vnd\\.youtube|rustore"))return null;
+                    scheme=value;break;
+                case "package":
+                    if(!matches(value,"com\\.android\\.vending|org\\.telegram\\.messenger|com\\.whatsapp|com\\.google\\.android\\.youtube|ru\\.vk\\.store"))return null;
+                    pkg=value;break;
+                case "action":if(!"android.intent.action.VIEW".equals(value))return null;break;
+                case "category":if(!"android.intent.category.BROWSABLE".equals(value))return null;break;
+                case "S.browser_fallback_url":
+                    // Compatibility with common links; deliberately discard the value.
+                    if(value.length()>2048)return null;
+                    break;
+                default:return null;
+            }
+        }
+        if(scheme==null||pkg==null)return null;
+        String data=scheme+":"+raw.substring(7,marker);
+        if("com.android.vending".equals(pkg))return playAppId(data)==null?null:new IntentTarget(data,pkg);
+        ExternalAppLink link=parse(data);
+        return link!=null&&pkg.equals(link.packageName)?new IntentTarget(data,pkg):null;
+    }
+    static String explicitScheme(String raw){
+        if(raw==null)return "";
+        // A typed host with a numeric port is not an external URI.
+        if(matches(raw,"(?i)[a-z0-9-]+(?:\\.[a-z0-9-]+)+:[0-9]{1,5}(?:[/?#].*)?"))return "";
+        int colon=raw.indexOf(':');
+        if(colon<=0||colon>64)return "";
+        String prefix=raw.substring(0,colon);
+        return matches(prefix,"[A-Za-z][A-Za-z0-9+.-]*")?prefix.toLowerCase(java.util.Locale.ROOT):"";
+    }
+    static boolean externalScheme(String raw){
+        String scheme=explicitScheme(raw);
+        return !scheme.isEmpty()&&!"https".equals(scheme)&&!"http".equals(scheme);
+    }
     static ExternalAppLink parse(String raw){
         if(raw==null||raw.length()>2048||raw.indexOf('\\')>=0)return null;
         try{

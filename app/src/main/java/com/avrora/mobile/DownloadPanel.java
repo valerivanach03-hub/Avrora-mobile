@@ -52,10 +52,10 @@ final class DownloadPanel {
             String name=safeName(URLUtil.guessFileName("https://download.invalid/file",disposition,mime));
             blob.offer(source,url,name,mime,length,DownloadSecurity.risk(url,name,disposition,mime));return;
         }
-        if(!valid(url)){toast(url!=null&&url.startsWith("http:")?"Незащищённая HTTP-загрузка заблокирована. Нужна HTTPS-ссылка.":"Этот тип ссылки пока не поддерживается.");return;}
+        if(!valid(url)){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);toast(url!=null&&url.startsWith("http:")?"Незащищённая HTTP-загрузка заблокирована. Нужна HTTPS-ссылка.":"Этот тип ссылки пока не поддерживается.");return;}
         if(manager==null){toast("Системная служба загрузок недоступна.");return;}
         String name=safeName(URLUtil.guessFileName(url,disposition,mime));
-        if(!DownloadSecurity.validSource(url)){toast("Подозрительный источник файла. Загрузка заблокирована.");return;}
+        if(!DownloadSecurity.validSource(url)){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);toast("Подозрительный источник файла. Загрузка заблокирована.");return;}
         final MainActivity.Tab tab=a.current;
         final long navigation=tab.navigationGeneration;
         final String page=source.getUrl();
@@ -72,6 +72,7 @@ final class DownloadPanel {
             }else enqueue(url,agent,name);
         });
         downloadConfirmation=confirmation;
+        if(risk>0)a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_WARNING);
         confirmation.setOnDismissListener(d->{if(downloadConfirmation==confirmation)downloadConfirmation=null;});
         DownloadConfirm.show(a,confirmation);
     }
@@ -218,6 +219,7 @@ final class DownloadPanel {
                 if(checked<0){toast("Не удалось проверить файл или установочный пакет.");return;}
                 if(inspected!=null){showApkInspection(inspected,openGeneration);return;}
                 if(checked>0){
+                    a.linkSecurityStats.record(LinkSecurityStats.Event.FILE_OPEN_WARNING);
                     AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
                         .setMessage(DownloadSecurity.warning(checked)).setNegativeButton("Отмена",null)
                         .setPositiveButton("Открыть",(d,w)->openConfirmed(e)).create();
@@ -238,6 +240,7 @@ final class DownloadPanel {
     private void showApkInspection(DownloadedApk.Result apk,int openGeneration){
         if(apkInspection!=null){apk.discard();return;}
         boolean blocked=apk.status==ApkSignerPolicy.Status.DIFFERENT||apk.status==ApkSignerPolicy.Status.INVALID;
+        a.linkSecurityStats.record(blocked?LinkSecurityStats.Event.APK_BLOCK:apk.status==ApkSignerPolicy.Status.MATCH?LinkSecurityStats.Event.APK_MATCH:LinkSecurityStats.Event.APK_UNKNOWN);
         String status;
         switch(apk.status){
             case MATCH:status="Текущие сертификаты совпадают с доступным установленным приложением.";break;

@@ -43,6 +43,9 @@ final class ExternalLinkDialog {
         return b;
     }
     static Dialog blocked(Activity a,boolean amoled,String host){
+        return blocked(a,amoled,host,"Возможная подмена домена","Адрес содержит признаки имитации известного сервиса. Avrora остановила переход. Откройте нужный сервис по знакомому адресу.");
+    }
+    static Dialog blocked(Activity a,boolean amoled,String host,String reason,String explanation){
         ExternalLinkDialog ui=new ExternalLinkDialog(a,amoled);
         Dialog dialog=new Dialog(a);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
@@ -50,13 +53,13 @@ final class ExternalLinkDialog {
         int warning=0xffe4a353;
         ui.add(body,ui.text("AVRORA  /  SHIELD",11,warning,true),0);
         ui.add(body,ui.text("Переход заблокирован",23,ui.fg,true),12);
-        ui.add(body,ui.text("Возможная подмена домена",15,warning,true),8);
+        ui.add(body,ui.text(reason,15,warning,true),8);
         LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(ui.dp(14),ui.dp(12),ui.dp(14),ui.dp(12));card.setBackground(ui.shape(ui.panel,16,ui.line));
         ui.add(card,ui.text("Домен назначения (ASCII)",12,ui.muted,false),0);
         TextView domain=ui.text(host.isEmpty()?"Не удалось однозначно определить домен":host,14,ui.fg,false);
         domain.setTextDirection(View.TEXT_DIRECTION_LTR);ui.add(card,domain,8);ui.add(body,card,14);
-        ui.add(body,ui.text("Адрес содержит признаки имитации известного сервиса. Avrora остановила переход. Откройте нужный сервис по знакомому адресу.",14,ui.muted,false),14);
+        ui.add(body,ui.text(explanation,14,ui.muted,false),14);
         ui.add(body,ui.action("Остаться на странице",true,dialog,null),18);
         ScrollView sc=new ScrollView(a);sc.addView(body);dialog.setContentView(sc);dialog.setCanceledOnTouchOutside(false);
         Window window=dialog.getWindow();

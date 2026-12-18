@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
  }
- static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested; long playPopupUntil, navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); final ExternalAppLink.RedirectBudget redirectBudget=new ExternalAppLink.RedirectBudget(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
+ static class Tab {volatile String url="";volatile PageFilter pageFilter; String title=""; int viewportX,viewportY; boolean viewportPending,viewportDirty; String viewportUrl=""; String securityError="",securityDetail="",securityUrl=""; String id=UUID.randomUUID().toString(),openerId=""; final ArrayList<String> archivedBack=new ArrayList<>(),lastKnownBack=new ArrayList<>(); boolean resetNativeBack,rendererLost; int quickRevision=-1; boolean showingHome,homeRequested,initialPopupNavigation; long playPopupUntil, navigationGeneration, lastSelected, previewCapturedAt, previewGeneration=-1, loadStarted=-1L,visiblePageMs=-1L,finishedPageMs=-1L; final NavigationTiming navigationTiming=new NavigationTiming(); final ExternalAppLink.RedirectBudget redirectBudget=new ExternalAppLink.RedirectBudget(); boolean loadCommitted,webPaused,cosmeticBackground,sessionHistoryValid; int webBackground; int cosmeticPolicy=-1; long cosmeticGeneration=-1L; String cosmeticUrl=""; androidx.webkit.ScriptHandler fingerprintScript; WebView web; Tab(){} Tab(String u,String t){url=u;title=t;}} android.content.SharedPreferences prefs;
  android.graphics.drawable.GradientDrawable rounded(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 
  class Glyph extends android.graphics.drawable.Drawable {
@@ -183,7 +183,7 @@ public class MainActivity extends Activity {
  @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest request,int threatType,SafeBrowsingResponse callback){if(Build.VERSION.SDK_INT>=27)callback.backToSafety(false);unsafeBlocked.incrementAndGet();if(t.web==v&&!destroying){if(request.isForMainFrame())blockPage(t,v,request.getUrl().toString(),"Опасный сайт заблокирован","Системная проверка безопасности обнаружила потенциально опасную страницу.");}}
  public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){if(t.web!=v||destroying||exitCleaning)return;boolean keepViewport=t.viewportPending&&url!=null&&url.equals(t.viewportUrl)&&url.equals(t.url);if(!keepViewport)clearViewport(t);t.sessionHistoryValid=false;if(secureUrl(url)){if(t.homeRequested||!t.securityError.isEmpty())return;t.navigationTiming.started(url,SystemClock.elapsedRealtime());if(v==fileOwner)cancelWebFile();if(t==photoTab&&!imageSearchPage(url))clearSearchPhoto();t.navigationGeneration++;t.url=url;t.title="";t.loadStarted=SystemClock.elapsedRealtime();t.loadCommitted=false;t.visiblePageMs=-1L;t.finishedPageMs=-1L;if(v==active){revealChrome();updateBackdrop(t.showingHome);if(dynamicChrome!=null)dynamicChrome.pageChanged();setAddressText(url,false);}scheduleSessionSave();}else if(t.url.isEmpty()&&v==active)updateBackdrop(true);}
  public void doUpdateVisitedHistory(WebView v,String url,boolean reload){if(t.web!=v||destroying||!t.securityError.isEmpty())return;t.sessionHistoryValid=false;if(secureUrl(url)){if(t.homeRequested)return;if(!url.equals(t.url))clearViewport(t);t.url=url;if(v==active)setAddressText(url,false);scheduleSessionSave();}else if(url!=null&&(url.startsWith("data:")||url.equals("about:blank"))&&t.url.isEmpty()){t.url="";t.title="";t.showingHome=true;if(v==active){revealChrome();updateBackdrop(true);setAddressText("",false);}scheduleSessionSave();}}
- public void onPageCommitVisible(WebView v,String url){if(t.web==v&&!destroying&&t.securityError.isEmpty()&&secureUrl(url)&&url.equals(t.url)){t.sessionHistoryValid=false;if(t.resetNativeBack){v.clearHistory();t.resetNativeBack=false;scheduleSessionSave();}recordPageTiming(t,false);finishHomeTransition(t,v);BlobCapture.install(v);applyShieldCosmetics(t,v);}}
+ public void onPageCommitVisible(WebView v,String url){if(t.web==v&&!destroying&&t.securityError.isEmpty()&&secureUrl(url)&&url.equals(t.url)){t.initialPopupNavigation=false;t.sessionHistoryValid=false;if(t.resetNativeBack){v.clearHistory();t.resetNativeBack=false;scheduleSessionSave();}recordPageTiming(t,false);finishHomeTransition(t,v);BlobCapture.install(v);applyShieldCosmetics(t,v);}}
  public void onPageFinished(WebView v,String url){if(t.web!=v||destroying||exitCleaning||!t.securityError.isEmpty())return;if(secureUrl(url)){if(t.homeRequested||!url.equals(t.url))return;t.sessionHistoryValid=false;recordPageTiming(t,true);if(t.resetNativeBack){v.clearHistory();t.resetNativeBack=false;}BlobCapture.install(v);applyShieldCosmetics(t,v);t.title=v.getTitle()==null?"":v.getTitle();recordVisit(url,t.title);if(t.showingHome){final long generation=t.navigationGeneration;v.postVisualStateCallback(generation,new WebView.VisualStateCallback(){@Override public void onComplete(long id){if(t.web==v&&!destroying&&t.navigationGeneration==id&&url.equals(t.url))finishHomeTransition(t,v);}});}}if(secureUrl(url)&&url.equals(t.url))restoreViewport(t,v,url);if(v==active&&(secureUrl(url)||t.url.isEmpty())){updateBackdrop(t.url.isEmpty()||t.showingHome);setAddressText(t.url,false);}scheduleSessionSave();}
  public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){if(t.web==v&&request.isForMainFrame()&&request.getUrl().toString().equals(t.url))t.loadStarted=-1L;if(t.web==v&&!destroying&&request.isForMainFrame()&&error.getErrorCode()==WebViewClient.ERROR_FAILED_SSL_HANDSHAKE){blockPage(t,v,request.getUrl().toString(),"Не удалось установить безопасное соединение","Не удалось завершить защищённое соединение HTTPS.");return;}if(t.web==v&&!destroying&&request.isForMainFrame()&&request.getUrl().toString().equals(t.url)&&t.showingHome){final long generation=t.navigationGeneration;v.postVisualStateCallback(generation,new WebView.VisualStateCallback(){@Override public void onComplete(long id){if(t.web==v&&!destroying&&t.navigationGeneration==id)finishHomeTransition(t,v);}});}}
  @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){return recoverRenderer(t,v);}
@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
      if(destroying||source.web!=view||view!=active||message==null||!(message.obj instanceof WebView.WebViewTransport)||pages.size()>=MAX_TABS)return false;
      if(!BrowserSecurity.allowPopup(gesture,secureUrl(source.url)&&source.securityError.isEmpty())){popupBlocked.incrementAndGet();return false;}
      long now=SystemClock.elapsedRealtime();if(sitePopups(source.url)&&now-lastPopupTime<1000){popupBlocked.incrementAndGet();return false;}lastPopupTime=now;
-     Tab tab=new Tab();tab.openerId=source.id;tab.playPopupUntil=now+3000L;tab.quickRevision=quick().revision();pages.add(tab);
+     Tab tab=new Tab();tab.openerId=source.id;tab.initialPopupNavigation=true;tab.playPopupUntil=now+3000L;tab.quickRevision=quick().revision();pages.add(tab);
      WebView child=createWeb(tab);
      ((WebView.WebViewTransport)message.obj).setWebView(child);
      select(tab);message.sendToTarget();return true;
@@ -553,9 +553,12 @@ public class MainActivity extends Activity {
      return;
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
-     return handlePlayNavigation(tab,view,raw,gesture,false);
+     return handlePlayNavigation(tab,view,raw,gesture,false,true);
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture,boolean redirect){
+     return handlePlayNavigation(tab,view,raw,gesture,redirect,false);
+ }
+ private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture,boolean redirect,boolean entered){
      if(tab==null||view==null)return false;
      boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
      tab.playPopupUntil=0L;
@@ -569,12 +572,19 @@ public class MainActivity extends Activity {
      boolean custom=!raw.startsWith("https://");
      int mode=externalMode("com.android.vending");
      if(playPromptVisible||externalPromptVisible)return custom;
-     if(!userAction)return custom;
+     boolean directPlay=ExternalAppLink.directPlayAction(gesture,tab.initialPopupNavigation||popupGesture,redirect,entered);
+     if(!directPlay){
+         // Initial popup navigations can remain in the browser, but never
+         // automatically hand an inherited click to the store.
+         if(custom&&!redirect&&tab.initialPopupNavigation&&userAction)
+             externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
+         return custom;
+     }
      if(mode==EXTERNAL_WEB){
          if(custom&&userAction)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
          return custom;
      }
-     if(mode==EXTERNAL_AUTO&&userAction){
+     if(mode==EXTERNAL_AUTO&&directPlay){
          if(!custom){
              if(!launchPlay(this,id))return false;
              markExternalPopup(tab);

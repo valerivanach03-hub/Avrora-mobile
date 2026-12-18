@@ -121,6 +121,11 @@ final class ExternalAppLink {
     static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
         return !redirect&&(gesture||popupGesture);
     }
+    // Play launches require a gesture in the navigating document, not a
+    // gesture inherited from the opener of a new window.
+    static boolean directPlayAction(boolean gesture,boolean initialPopup,boolean redirect){
+        return gesture&&!initialPopup&&!redirect;
+    }
     // Parse the small intent URI subset we support without Android Intent.parseUri.
     // No components, selectors, flags, arbitrary extras or supplied fallback URLs
     // are ever interpreted or forwarded to Android.

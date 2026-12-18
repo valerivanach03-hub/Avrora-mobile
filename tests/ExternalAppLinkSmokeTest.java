@@ -1,0 +1,22 @@
+package com.avrora.mobile;
+
+public final class ExternalAppLinkSmokeTest {
+    static void check(String raw,String label,String fallback){
+        ExternalAppLink link=ExternalAppLink.parse(raw);
+        if(link==null||!label.equals(link.label)||!fallback.equals(link.webUrl))throw new AssertionError(raw);
+    }
+    public static void main(String[] args){
+        check("tg://resolve?domain=durov","Telegram","https://t.me/durov");
+        check("https://t.me/durov","Telegram","https://t.me/durov");
+        check("whatsapp://send?phone=12025550123","WhatsApp","https://wa.me/12025550123");
+        check("https://wa.me/12025550123","WhatsApp","https://wa.me/12025550123");
+        check("https://youtu.be/dQw4w9WgXcQ","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        check("https://www.youtube.com/watch?v=dQw4w9WgXcQ","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        check("rustore://apps.rustore.ru/app/com.example.app","RuStore","https://www.rustore.ru/catalog/app/com.example.app");
+        check("https://www.rustore.ru/catalog/app/com.example.app","RuStore","https://www.rustore.ru/catalog/app/com.example.app");
+        for(String raw:new String[]{null,"file:///tmp/test","content://test/path","javascript:alert(1)","https://t.me.evil.test/durov","https://t.me@evil.test/durov","https://t.me:443/durov","tg://proxy?server=test","tg://resolve?domain=durov&start=test","whatsapp://send?phone=12025550123&text=hello","https://www.youtube.com/watch?v=bad","rustore://profile/paymenthistory","intent://anything#Intent;end"}){
+            if(ExternalAppLink.parse(raw)!=null)throw new AssertionError("Unexpected match: "+raw);
+        }
+        System.out.println("External application link smoke tests passed");
+    }
+}

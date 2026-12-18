@@ -154,17 +154,12 @@ public final class PrivateActivity extends Activity {
             final String original=view.getUrl();
             Runnable website=()->{
                 if(closing||isFinishing()||web!=view||!java.util.Objects.equals(original,view.getUrl()))return;
-                String url=custom?link.webUrl:raw;
+                String url=link.webUrl;
                 address.setPageAddress(url,true);view.loadUrl(url);
             };
-            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-                .setTitle("Открыть "+link.label+"?")
-                .setMessage(link.webUrl+"\nВнешнее приложение находится вне приватного режима. При выходе из Avrora приватное окно закрывается.")
-                .setNegativeButton("Отмена",null)
-                .setNeutralButton("На сайте",(d,w)->website.run())
-                .setPositiveButton("Открыть",(d,w)->{
+            android.app.Dialog dialog=ExternalLinkDialog.create(this,bg==Color.BLACK,true,link.label,link.webUrl,null,()->{
                     if(!closing&&!isFinishing()&&web==view&&java.util.Objects.equals(original,view.getUrl())&&!MainActivity.launchExternal(this,link))website.run();
-                }).create();
+                },website);
             dialog.setOnDismissListener(d->playPromptVisible=false);dialog.show();
             return true;
         }
@@ -175,14 +170,14 @@ public final class PrivateActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();
         if(playPromptVisible||now-lastPlayPrompt<3000L)return custom;
         lastPlayPrompt=now;playPromptVisible=true;
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-            .setTitle("Открыть Google Play?")
-            .setMessage("Приложение: "+id+"\nPlay Маркет находится вне приватного режима. При выходе из Avrora приватное окно закрывается.")
-            .setNegativeButton("Отмена",null)
-            .setNeutralButton("На сайте",(d,w)->openPlayWebsite(view,id))
-            .setPositiveButton("Открыть",(d,w)->{
-                if(!closing&&!isFinishing()&&web==view&&!MainActivity.launchPlay(this,id))openPlayWebsite(view,id);
-            }).create();
+        final String original=view.getUrl();
+        final String destination="https://play.google.com/store/apps/details?id="+id;
+        Runnable website=()->{
+            if(!closing&&!isFinishing()&&web==view&&java.util.Objects.equals(original,view.getUrl()))openPlayWebsite(view,id);
+        };
+        android.app.Dialog dialog=ExternalLinkDialog.create(this,bg==Color.BLACK,true,"Google Play",destination,"Идентификатор приложения: "+id,()->{
+                if(!closing&&!isFinishing()&&web==view&&java.util.Objects.equals(original,view.getUrl())&&!MainActivity.launchPlay(this,id))website.run();
+            },website);
         dialog.setOnDismissListener(d->playPromptVisible=false);
         dialog.show();
         return true;

@@ -101,6 +101,9 @@ final class BlobDownload {
                 JSONObject o=new JSONObject(res);if(o.optBoolean("error"))throw new IOException();
                 if(o.isNull("data")){h.postDelayed(()->readChunk(expected),40);return;}
                 byte[] bytes=Base64.decode(o.getString("data"),Base64.DEFAULT);if(bytes.length!=expected||offset+bytes.length>total)throw new IOException();
+                if(offset==0&&DownloadSecurity.contentRisk(bytes)>approvedRisk){
+                    fail("Формат временного файла опаснее заявленного. Загрузка отменена.");return;
+                }
                 out.write(bytes);offset+=bytes.length;if(progress!=null)progress.setProgress((int)(offset*100/total));
                 if(offset==total)complete();else requestChunk();
             }catch(Exception e){fail("Не удалось сохранить данные файла.");}

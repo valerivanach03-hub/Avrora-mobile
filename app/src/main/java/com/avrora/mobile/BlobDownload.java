@@ -38,7 +38,7 @@ final class BlobDownload {
         if(!alive()||w!=a.active||a.current==null)return;
         String p=w.getUrl(),o=a.origin(p);
         if(o.isEmpty()||!DownloadSecurity.validSource(p)||link.length()>2048||!link.startsWith("blob:"+o+"/")){
-            toast("Временная ссылка не принадлежит текущему защищённому сайту.");return;
+            a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);toast("Временная ссылка не принадлежит текущему защищённому сайту.");return;
         }
         try{java.net.URI inner=new java.net.URI(link.substring(5));if(!o.equals(a.origin(inner.toString()))||inner.getRawUserInfo()!=null)throw new IOException();}
         catch(Exception e){toast("Некорректная ссылка на файл.");return;}
@@ -50,6 +50,7 @@ final class BlobDownload {
         String script="(function(){var k="+JSONObject.quote(key)+",u="+JSONObject.quote(url)+",o="+JSONObject.quote(origin)+";if(location.origin!==o)return false;var s={status:'waiting'};window[k]=s;function ready(b){if(!(b instanceof Blob)||b.size<1){s.status='empty';return;}if(b.size>"+LIMIT+"){s.status='large';return;}s.blob=b;s.size=b.size;s.mime=b.type;s.status='ready';}var kept=window.__avroraBlobCapture&&window.__avroraBlobCapture.take(u);if(kept){ready(kept);}else{fetch(u).then(function(r){if(!r.ok)throw Error();return r.blob();}).then(ready).catch(function(){s.status='unavailable';});}return true;})()";
         try{source.evaluateJavascript(script,null);}catch(RuntimeException e){fail("Не удалось прочитать временную ссылку.");return;}
         confirm=DownloadConfirm.create(a,name,ExternalAppLink.warningHost(p),length,true,risk,this::start);
+        if(risk>0)a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_WARNING);
         confirm.setOnDismissListener(x->{confirm=null;if(!running)cleanup();});DownloadConfirm.show(a,confirm);
     }
     private String cleanMime(String type){return type!=null&&type.matches("[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+")?type:"application/octet-stream";}
@@ -80,7 +81,7 @@ final class BlobDownload {
                 if(!"ready".equals(status))throw new IOException();
                 total=o.getLong("size");if(total<=0||total>LIMIT)throw new IOException();
                 String actualMime=cleanMime(o.optString("mime"));
-                if(DownloadSecurity.risk(url,name,null,actualMime)>approvedRisk){fail("Тип временного файла изменился на потенциально опасный. Загрузка отменена.");return;}
+                if(DownloadSecurity.risk(url,name,null,actualMime)>approvedRisk){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);fail("Тип временного файла изменился на потенциально опасный. Загрузка отменена.");return;}
                 if("application/octet-stream".equals(mime))mime=actualMime;
                 if(progress!=null)progress.setIndeterminate(false);requestChunk();
             }catch(Exception ex){fail("Не удалось прочитать данные временного файла.");}
@@ -102,7 +103,7 @@ final class BlobDownload {
                 if(o.isNull("data")){h.postDelayed(()->readChunk(expected),40);return;}
                 byte[] bytes=Base64.decode(o.getString("data"),Base64.DEFAULT);if(bytes.length!=expected||offset+bytes.length>total)throw new IOException();
                 if(offset==0&&DownloadSecurity.contentRisk(bytes)>approvedRisk){
-                    fail("Формат временного файла опаснее заявленного. Загрузка отменена.");return;
+                    a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);fail("Формат временного файла опаснее заявленного. Загрузка отменена.");return;
                 }
                 out.write(bytes);offset+=bytes.length;if(progress!=null)progress.setProgress((int)(offset*100/total));
                 if(offset==total)complete();else requestChunk();

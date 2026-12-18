@@ -39,10 +39,12 @@ final class DownloadPanel {
         return name;
     }
     private BlobDownload blob;
+    private SecureDownload secure;
+    private boolean checkingFile;
     private Dialog downloadConfirmation;
     void offer(android.webkit.WebView source,String url,String agent,String disposition,String mime,long length){
         if(!alive()||a.stopped||source==null||source!=a.active||a.current==null||a.current.web!=source||!a.current.securityError.isEmpty())return;
-        if(downloadConfirmation!=null||(blob!=null&&blob.busy())){toast("Завершите текущее подтверждение загрузки.");return;}
+        if(downloadConfirmation!=null||(blob!=null&&blob.busy())||(secure!=null&&secure.busy())){toast("Завершите текущее подтверждение загрузки.");return;}
         if(url!=null&&url.startsWith("blob:")){
             if(blob!=null&&blob.busy()){toast("Дождитесь завершения текущей загрузки.");return;}
             if(manager==null){toast("Системная служба загрузок недоступна.");return;}
@@ -64,7 +66,10 @@ final class DownloadPanel {
                 tab.navigationGeneration!=navigation||!Objects.equals(page,source.getUrl())||!tab.securityError.isEmpty()){
                 toast("Страница изменилась. Выберите файл заново.");return;
             }
-            enqueue(url,agent,name);
+            if(risk>0){
+                secure=new SecureDownload(a,manager,this::show);
+                secure.start(url,agent,name,risk);
+            }else enqueue(url,agent,name);
         });
         downloadConfirmation=confirmation;
         confirmation.setOnDismissListener(d->{if(downloadConfirmation==confirmation)downloadConfirmation=null;});
@@ -185,16 +190,32 @@ final class DownloadPanel {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=a.dp(8);list.addView(card,lp);
     }
     private void open(Entry e){
-        if(!alive()||a.stopped||!e.complete())return;
-        try{
-            int risk=DownloadSecurity.risk(null,e.title,null,manager.getMimeTypeForDownloadedFile(e.id));
-            if(risk>0){
-                new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
-                    .setMessage(DownloadSecurity.warning(risk)).setNegativeButton("Отмена",null)
-                    .setPositiveButton("Открыть",(d,w)->openConfirmed(e)).show();return;
-            }
-            openConfirmed(e);
-        }catch(Exception ex){toast("Не удалось проверить тип файла.");}
+        if(!alive()||a.stopped||!e.complete()||checkingFile)return;
+        checkingFile=true;
+        new Thread(()->{
+            int risk=-1;
+            try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(e.id))){
+                risk=Math.max(DownloadSecurity.risk(null,e.title,null,manager.getMimeTypeForDownloadedFile(e.id)),DownloadSecurity.contentRisk(DownloadSecurity.readPrefix(in)));
+            }catch(Exception ignored){}
+            final int checked=risk;
+            handler.post(()->{
+                checkingFile=false;
+                if(!alive()||a.stopped)return;
+                if(checked<0){toast("Не удалось проверить формат файла.");return;}
+                if(checked>0){
+                    AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
+                        .setMessage(DownloadSecurity.warning(checked)).setNegativeButton("Отмена",null)
+                        .setPositiveButton("Открыть",(d,w)->openConfirmed(e)).create();
+                    warning.show();
+                    Button yes=warning.getButton(DialogInterface.BUTTON_POSITIVE);
+                    yes.setFilterTouchesWhenObscured(true);
+                    yes.setOnTouchListener((v,event)->(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_OBSCURED)!=0||
+                        (Build.VERSION.SDK_INT>=29&&(event.getFlags()&MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)!=0));
+                    return;
+                }
+                openConfirmed(e);
+            });
+        },"avrora-file-format-check").start();
     }
     private void openConfirmed(Entry e){
         if(!alive()||a.stopped||!e.complete())return;
@@ -208,5 +229,5 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
-    void close(){if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
+    void close(){if(secure!=null)secure.close();if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

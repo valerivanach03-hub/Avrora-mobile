@@ -24,6 +24,23 @@ public final class DownloadSecurityTest {
         if(!DownloadSecurity.validSource("https://example.test/file"))throw new AssertionError("Legitimate HTTPS rejected");
         for(String raw:new String[]{"http://example.test/file","file:///tmp/a","https://t.me.evil.test/a","https://example.test/?next=https://t.me.evil.test/"})
             if(DownloadSecurity.validSource(raw))throw new AssertionError("Unsafe download source accepted");
+        String base="https://example.test/files/app.apk";
+        if(!"https://example.test/next.apk".equals(DownloadSecurity.redirectTarget(base,"/next.apk",0)))throw new AssertionError("Relative redirect");
+        if(!"https://cdn.example.test/app.apk".equals(DownloadSecurity.redirectTarget(base,"https://cdn.example.test/app.apk",4)))throw new AssertionError("HTTPS redirect");
+        for(String next:new String[]{null,"","http://example.test/app.apk","https://t.me.evil.test/a","https://example.test/?next=https://t.me.evil.test/","file:///tmp/app.apk","https://user@evil.test/a"})
+            if(DownloadSecurity.redirectTarget(base,next,0)!=null)throw new AssertionError("Unsafe redirect");
+        if(DownloadSecurity.redirectTarget(base,"/next.apk",5)!=null)throw new AssertionError("Redirect limit");
+        for(byte[] bytes:new byte[][]{{0x4d,0x5a},{0x7f,0x45,0x4c,0x46},{0x64,0x65,0x78,0x0a},{0x23,0x21}})
+            if(DownloadSecurity.contentRisk(bytes)!=2)throw new AssertionError("Executable signature missed");
+        for(byte[] bytes:new byte[][]{{0x50,0x4b,3,4},{0x50,0x4b,5,6},{0x37,0x7a,(byte)0xbc,(byte)0xaf,0x27,0x1c},{0x1f,(byte)0x8b}})
+            if(DownloadSecurity.contentRisk(bytes)!=1)throw new AssertionError("Archive signature missed");
+        for(byte[] bytes:new byte[][]{{},{0x50},{0x25,0x50,0x44,0x46},{(byte)0x89,0x50,0x4e,0x47}})
+            if(DownloadSecurity.contentRisk(bytes)!=0)throw new AssertionError("Unexpected content classification");
+        try{
+            byte[] bytes=DownloadSecurity.readPrefix(new java.io.ByteArrayInputStream(new byte[]{0x4d,0x5a}));
+            if(bytes.length!=2||DownloadSecurity.contentRisk(bytes)!=2)throw new AssertionError("Short input prefix");
+            if(DownloadSecurity.readPrefix(new java.io.ByteArrayInputStream(new byte[80])).length!=16)throw new AssertionError("Unbounded prefix");
+        }catch(java.io.IOException e){throw new AssertionError(e);}
         System.out.println("Download security tests passed");
     }
 }

@@ -416,9 +416,10 @@ public class MainActivity extends Activity {
      String[] detail={"Подтверждать переход в приложение","Только после действия пользователя","Использовать HTTPS-версию"};
      for(int i=0;i<EXTERNAL_MODE_LABELS.length;i++){
          final int mode=i;
-         settingsLink(group,"settings",EXTERNAL_MODE_LABELS[i],(externalOverride(index)==i?"✓ Выбрано · ":"")+detail[i],()->{
+         LinearLayout modeRow=settingsLink(group,"settings",EXTERNAL_MODE_LABELS[i],(externalOverride(index)==i?"✓ Выбрано · ":"")+detail[i],()->{
              prefs.edit().putInt(externalAppKey(index),mode).apply();d.dismiss();externalAppSettings(index);
          });
+         if("com.android.vending".equals(EXTERNAL_APP_PACKAGES[index]))modeRow.setContentDescription("Google Play: "+EXTERNAL_MODE_LABELS[i]+(externalOverride(index)==i?" · Выбрано":""));
      }
      TextView note=label("Индивидуальная настройка действует только в обычном режиме.",12,muted);
      note.setPadding(dp(4),dp(12),dp(4),dp(8));l.addView(note);
@@ -1828,11 +1829,11 @@ public class MainActivity extends Activity {
      LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(8);item.addView(sw,sp);
      item.setOnClickListener(v->sw.setChecked(!sw.isChecked()));
  }
- private void settingsLink(LinearLayout group,String glyph,String name,String description,Runnable run){
+ private LinearLayout settingsLink(LinearLayout group,String glyph,String name,String description,Runnable run){
      LinearLayout item=settingsRow(group,glyph,name,description);
      View chevron=new View(this);chevron.setForeground(new Glyph("›"));chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
      item.addView(chevron,new LinearLayout.LayoutParams(dp(28),dp(32)));
-     item.setOnClickListener(v->run.run());item.setFocusable(true);
+     item.setOnClickListener(v->run.run());item.setFocusable(true);return item;
  }
  private void shieldStat(LinearLayout parent,String name,long count,boolean last){
      LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setGravity(Gravity.CENTER);card.setPadding(dp(6),dp(10),dp(6),dp(10));

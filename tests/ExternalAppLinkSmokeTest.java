@@ -14,7 +14,11 @@ public final class ExternalAppLinkSmokeTest {
         check("https://www.youtube.com/watch?v=dQw4w9WgXcQ","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
         check("rustore://apps.rustore.ru/app/com.example.app","RuStore","https://www.rustore.ru/catalog/app/com.example.app");
         check("https://www.rustore.ru/catalog/app/com.example.app","RuStore","https://www.rustore.ru/catalog/app/com.example.app");
-        for(String raw:new String[]{null,"file:///tmp/test","content://test/path","javascript:alert(1)","https://t.me.evil.test/durov","https://t.me@evil.test/durov","https://t.me:443/durov","tg://proxy?server=test","tg://resolve?domain=durov&start=test","whatsapp://send?phone=12025550123&text=hello","https://www.youtube.com/watch?v=bad","rustore://profile/paymenthistory","intent://anything#Intent;end"}){
+        check("https://www.youtube.com/shorts/dQw4w9WgXcQ","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        check("https://www.youtube.com/live/dQw4w9WgXcQ?si=ABC_123","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        check("https://youtu.be/dQw4w9WgXcQ?si=abc","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        check("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc","YouTube","https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        for(String raw:new String[]{"https://youtu.be/dQw4w9WgXcQ?si=abc&redirect=evil","https://www.youtube.com/shorts/invalid","https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=AAAAAAAAAAA","https://www.youtube.com.evil.test/shorts/dQw4w9WgXcQ",null,"file:///tmp/test","content://test/path","javascript:alert(1)","https://t.me.evil.test/durov","https://t.me@evil.test/durov","https://t.me:443/durov","tg://proxy?server=test","tg://resolve?domain=durov&start=test","whatsapp://send?phone=12025550123&text=hello","https://www.youtube.com/watch?v=bad","rustore://profile/paymenthistory","intent://anything#Intent;end"}){
             if(ExternalAppLink.parse(raw)!=null)throw new AssertionError("Unexpected match: "+raw);
         }
         System.out.println("External application link smoke tests passed");

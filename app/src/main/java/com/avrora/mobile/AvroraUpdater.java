@@ -4,13 +4,11 @@ import android.content.*;
 import android.content.pm.*;
 import android.net.Uri;
 import android.os.*;
-import android.provider.Settings;
 import android.widget.*;
 import android.view.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
-import android.content.res.ColorStateList;
 import org.json.*;
 import java.io.*;
 import java.net.*;
@@ -18,7 +16,6 @@ import java.security.MessageDigest;
 import java.util.Locale;
 
 final class AvroraUpdater {
-    static final int INSTALL_PERMISSION=705;
     static final String REPO="valerivanach03-hub/Avrora-mobile";
     static final String CERT="90edea0cb6067e8e527d40dd5c4969c6ec2810c0bb57bb4a2de632dd6612ab29";
     static final long LIMIT=64L*1024*1024, INTERVAL=6L*60*60*1000;
@@ -28,10 +25,14 @@ final class AvroraUpdater {
     private final Handler retryHandler=new Handler(Looper.getMainLooper());
     private final Runnable retryStartup=()->{if(!closed&&visible())autoCheck();};
     Dialog updateDialog;
-    TextView downloadStatus,downloadAmount;
-    ProgressBar downloadBar;
-    AvroraUpdater(MainActivity activity){a=activity;}
-    File apk(){return new File(a.getCacheDir(),"avrora-update.apk");}
+    AvroraUpdater(MainActivity activity){
+        a=activity;
+        // Remove obsolete private installer payloads and receipts from older versions.
+        a.prefs.edit().remove("pending_update_code").remove("pending_update_name")
+            .remove("pending_update_digest").remove("pending_update_size").apply();
+        new File(a.getCacheDir(),"avrora-update.apk").delete();
+        new File(a.getCacheDir(),"avrora-update.part.apk").delete();
+    }
     boolean visible(){return !a.isFinishing()&&!a.isDestroyed()&&!a.stopped;}
     void toast(String message){if(visible())Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
     long installedCode() throws Exception {return code(a.getPackageManager().getPackageInfo(a.getPackageName(),0));}
@@ -137,7 +138,7 @@ final class AvroraUpdater {
         for(int i=0;i<assets.length();i++){JSONObject item=assets.getJSONObject(i);String name=item.optString("name");if(!name.matches("Avrora-Mobile-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk"))continue;
             String url=item.optString("browser_download_url"),expected="https://github.com/"+REPO+"/releases/download/"+tag+"/"+name;if(!url.equals(expected))continue;
             long size=item.optLong("size");String digest=item.optString("digest","");if(size<=0||size>LIMIT||!digest.matches("sha256:[a-fA-F0-9]{64}"))throw new IOException("Invalid asset metadata");
-            Release r=new Release();r.code=next;r.size=size;r.name=name.substring("Avrora-Mobile-".length(),name.length()-4);r.url=url;r.digest=digest.substring(7).toLowerCase(Locale.US);r.notes=ReleaseNotes.plain(root.isNull("body")?"":root.optString("body",""));return r;}
+            Release r=new Release();r.code=next;r.size=size;r.name=name.substring("Avrora-Mobile-".length(),name.length()-4);r.url="https://github.com/"+REPO+"/releases/tag/"+tag;r.digest=digest.substring(7).toLowerCase(Locale.US);r.notes=ReleaseNotes.plain(root.isNull("body")?"":root.optString("body",""));return r;}
         throw new IOException("Missing APK");
     }
     String sizeText(long bytes){return bytes>=1048576?String.format(Locale.getDefault(),"%.1f МБ",bytes/1048576.0):String.format(Locale.getDefault(),"%d КБ",Math.max(1,Math.round(bytes/1024.0)));}
@@ -153,7 +154,7 @@ final class AvroraUpdater {
         TextView title=centered(heading,21,a.fg);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);l.addView(title,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(l,new ScrollView.LayoutParams(-1,-2));d.setContentView(scroll);return l;
     }
-    void showPanel(Dialog d){updateDialog=d;d.setOnDismissListener(x->{if(updateDialog==d){updateDialog=null;downloadStatus=null;downloadAmount=null;downloadBar=null;}prompt=false;});d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(390),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}}
+    void showPanel(Dialog d){updateDialog=d;d.setOnDismissListener(x->{if(updateDialog==d){updateDialog=null;}prompt=false;});d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.40f);int width=Math.min(a.dp(390),a.getResources().getDisplayMetrics().widthPixels-a.dp(32));w.setLayout(width,-2);w.setGravity(Gravity.CENTER);}}
     void dismissPanel(){Dialog d=updateDialog;if(d!=null)d.dismiss();}
     void close(){closed=true;retryHandler.removeCallbacks(retryStartup);dismissPanel();}
     LinearLayout versionBlock(String caption,String version,String build,boolean next){
@@ -236,82 +237,8 @@ final class AvroraUpdater {
         versions.addView(versionBlock("Новая",r.name,"Сборка "+r.code,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(versions,new LinearLayout.LayoutParams(-1,-2));gap(l,14);
         l.addView(centered("Размер обновления · "+sizeText(r.size),13,a.muted));gap(l,12);
         notesBlock(l,r.notes);
-        l.addView(centered("Настройки, вкладки и обои сохранятся. Подпись APK будет проверена перед установкой.",13,a.fg));gap(l,16);
-        l.addView(updateButton("Скачать и установить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);
+        l.addView(centered("Avrora больше не устанавливает приложения. На официальной странице доступны сведения о выпуске. Соблюдайте предупреждения Android и Play Protect.",13,a.fg));gap(l,16);
+        l.addView(updateButton("Страница выпуска",true,()->{d.dismiss();if(visible())a.go(r.url);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);
         l.addView(updateButton("Позже",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
     }
-    void showDownload(Release r){
-        Dialog d=new Dialog(a);LinearLayout l=panel(d,"Загрузка обновления");
-        l.addView(centered("Версия "+r.name+" · сборка "+r.code,14,a.teal));gap(l,12);
-        downloadStatus=centered("Подключаемся…",15,a.fg);l.addView(downloadStatus,new LinearLayout.LayoutParams(-1,-2));gap(l,12);
-        downloadBar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);downloadBar.setMax(100);downloadBar.setProgress(0);downloadBar.setProgressTintList(ColorStateList.valueOf(a.teal));downloadBar.setProgressBackgroundTintList(ColorStateList.valueOf(a.line));l.addView(downloadBar,new LinearLayout.LayoutParams(-1,a.dp(8)));gap(l,8);
-        downloadAmount=centered("0% · "+sizeText(r.size),12,a.muted);l.addView(downloadAmount);gap(l,16);
-        l.addView(updateButton("Скрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
-    }
-    void progress(long got,long total,boolean verifying){
-        a.runOnUiThread(()->{if(downloadBar==null||downloadStatus==null||downloadAmount==null||!visible())return;
-            int percent=(int)Math.min(100,got*100/Math.max(1,total));downloadBar.setProgress(percent);
-            downloadStatus.setText(verifying?"Проверяем подпись APK…":"Скачиваем обновление…");downloadAmount.setText(percent+"% · "+sizeText(got)+" / "+sizeText(total));});
-    }
-    private void clearPendingUpdate(){
-        a.prefs.edit().remove("pending_update_code").remove("pending_update_name")
-            .remove("pending_update_digest").remove("pending_update_size").commit();
-        apk().delete();
-    }
-    private void verifyPendingUpdate() throws Exception {
-        long expected=a.prefs.getLong("pending_update_code",0);
-        long size=a.prefs.getLong("pending_update_size",0);
-        String name=a.prefs.getString("pending_update_name","");
-        String digest=a.prefs.getString("pending_update_digest","");
-        if(expected<=0||size<=0||size>LIMIT||!name.matches("[0-9]+\\.[0-9]+\\.[0-9]+")
-            ||!digest.matches("[a-f0-9]{64}")||apk().length()!=size)throw new SecurityException("Missing or invalid update receipt");
-        MessageDigest hash=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=new FileInputStream(apk())){
-            byte[] buffer=new byte[32768];long total=0;int n;
-            while((n=in.read(buffer))!=-1){total+=n;if(total>size)throw new IOException("Unexpected APK length");hash.update(buffer,0,n);}
-            if(total!=size||!hex(hash.digest()).equals(digest))throw new SecurityException("APK checksum mismatch");
-        }
-        verify(apk(),expected,name);
-    }
-    void download(Release r){
-        if(busy)return;busy=true;if(visible())showDownload(r);
-        new Thread(()->{
-            File part=new File(a.getCacheDir(),"avrora-update.part.apk");boolean ok=false;try{
-                clearPendingUpdate();
-                HttpURLConnection c=connect(r.url,false);MessageDigest hash=MessageDigest.getInstance("SHA-256");long size=0,last=0;
-                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){size+=n;if(size>r.size||size>LIMIT)throw new IOException("APK too large");hash.update(b,0,n);out.write(b,0,n);long now=SystemClock.elapsedRealtime();if(now-last>=100){last=now;progress(size,r.size,false);}}out.getFD().sync();}finally{c.disconnect();}
-                if(size!=r.size||!hex(hash.digest()).equals(r.digest))throw new IOException("APK checksum mismatch");
-                progress(size,r.size,true);verify(part,r.code,r.name);
-                if(!part.renameTo(apk()))throw new IOException("Cannot save APK");
-                if(!a.prefs.edit().putLong("pending_update_code",r.code).putString("pending_update_name",r.name)
-                    .putString("pending_update_digest",r.digest).putLong("pending_update_size",r.size).commit())throw new IOException("Cannot save update receipt");
-                ok=true;
-            }catch(Exception e){part.delete();clearPendingUpdate();}
-            final boolean done=ok;a.runOnUiThread(()->{busy=false;dismissPanel();if(!visible())return;if(done)install();else showDownloadError(r);});
-        },"avrora-update-download").start();
-    }
-    void showDownloadError(Release r){
-        if(!visible()||prompt)return;prompt=true;Dialog d=new Dialog(a);LinearLayout l=panel(d,"Не удалось обновиться");l.addView(centered("Загрузка или проверка безопасности не пройдена. Текущая версия не изменена.",14,a.muted));gap(l,16);
-        l.addView(updateButton("Повторить",true,()->{d.dismiss();download(r);}),new LinearLayout.LayoutParams(-1,a.dp(48)));gap(l,8);l.addView(updateButton("Закрыть",false,d::dismiss),new LinearLayout.LayoutParams(-1,a.dp(44)));showPanel(d);
-    }
-    void verify(File file,long expected,String expectedName) throws Exception {
-        if(!file.isFile()||file.length()<=0||file.length()>LIMIT)throw new IOException("Missing APK");
-        PackageManager pm=a.getPackageManager();int flag=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
-        PackageInfo candidate=pm.getPackageArchiveInfo(file.getAbsolutePath(),flag),installed=pm.getPackageInfo(a.getPackageName(),flag);
-        if(candidate==null||!a.getPackageName().equals(candidate.packageName)||code(candidate)<=code(installed)||(expected>0&&code(candidate)!=expected))throw new SecurityException("Wrong application or version");
-        if(expectedName!=null&&!expectedName.equals(candidate.versionName))throw new SecurityException("Wrong version name");
-        if(!officialSigner(candidate)||!officialSigner(installed)||!signers(candidate)[0].equals(signers(installed)[0]))throw new SecurityException("Wrong signing certificate");
-    }
-    void install(){
-        if(busy)return;busy=true;
-        new Thread(()->{boolean valid=false;try{verifyPendingUpdate();valid=true;}catch(Exception e){clearPendingUpdate();}final boolean ok=valid;
-            a.runOnUiThread(()->{busy=false;if(!visible())return;if(!ok){toast("Файл обновления недействителен или уже установлен.");return;}
-                try{if(Build.VERSION.SDK_INT>=26&&!a.getPackageManager().canRequestPackageInstalls()){
-                    new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Разрешение на обновление").setMessage("Разрешите установку приложений из AVRORA. Затем вернитесь в браузер и подтвердите обновление.").setPositiveButton("Настройки",(x,y)->{try{a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())),INSTALL_PERMISSION);}catch(Exception e){toast("Откройте разрешение установки в настройках Android.");}}).setNegativeButton("Позже",null).show();return;}
-                    a.saveSession();Uri uri=Uri.parse("content://"+a.getPackageName()+".updates/update.apk");Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,"application/vnd.android.package-archive");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("APK",uri));a.startActivity(i);
-                }catch(Exception e){toast("Не удалось открыть установщик Android.");}
-            });
-        },"avrora-update-verify").start();
-    }
-    void permissionReturned(){if(Build.VERSION.SDK_INT<26||a.getPackageManager().canRequestPackageInstalls())a.getWindow().getDecorView().post(()->install());else toast("Установка не разрешена. Обновление можно повторить в настройках.");}
 }

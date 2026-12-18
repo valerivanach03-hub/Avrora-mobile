@@ -22,7 +22,9 @@ final class ExternalAppLink {
             if("https".equals(scheme)&&"wa.me".equals(host)&&query==null&&matches(path,"/[1-9][0-9]{6,14}"))phone=path.substring(1);
             if("whatsapp".equals(scheme)&&"send".equals(host)&&(path==null||path.isEmpty())&&matches(query,"phone=[1-9][0-9]{6,14}"))phone=query.substring(6);
             if("https".equals(scheme)&&("www.youtube.com".equals(host)||"youtube.com".equals(host)||"m.youtube.com".equals(host))&&"/watch".equals(path)&&matches(query,"v=[A-Za-z0-9_-]{11}"))video=query.substring(2);
-            if("https".equals(scheme)&&"youtu.be".equals(host)&&query==null&&matches(path,"/[A-Za-z0-9_-]{11}"))video=path.substring(1);
+            if("https".equals(scheme)&&("www.youtube.com".equals(host)||"youtube.com".equals(host)||"m.youtube.com".equals(host))&&matches(path,"/(shorts|live)/[A-Za-z0-9_-]{11}")&&(query==null||matches(query,"si=[A-Za-z0-9_-]{1,128}")))video=path.substring(path.lastIndexOf('/')+1);
+            if("https".equals(scheme)&&"youtu.be".equals(host)&&(query==null||matches(query,"si=[A-Za-z0-9_-]{1,128}"))&&matches(path,"/[A-Za-z0-9_-]{11}"))video=path.substring(1);
+            if("https".equals(scheme)&&("www.youtube.com".equals(host)||"youtube.com".equals(host)||"m.youtube.com".equals(host))&&"/watch".equals(path)&&matches(query,"v=[A-Za-z0-9_-]{11}&si=[A-Za-z0-9_-]{1,128}"))video=query.substring(2,13);
             if("vnd.youtube".equals(scheme)&&query==null&&matches(host,"[A-Za-z0-9_-]{11}")&&(path==null||path.isEmpty()))video=host;
             if("https".equals(scheme)&&("www.rustore.ru".equals(host)||"rustore.ru".equals(host))&&query==null&&path!=null&&path.startsWith("/catalog/app/"))app=path.substring(13);
             if("rustore".equals(scheme)&&"apps.rustore.ru".equals(host)&&query==null&&path!=null&&path.startsWith("/app/"))app=path.substring(5);

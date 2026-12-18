@@ -11,6 +11,22 @@ import zipfile
 
 CERT = "90edea0cb6067e8e527d40dd5c4969c6ec2810c0bb57bb4a2de632dd6612ab29"
 
+EXPECTED_PERMISSIONS = {"android.permission.INTERNET", "android.permission.RECORD_AUDIO",
+                        "android.permission.REQUEST_INSTALL_PACKAGES"}
+
+def verify_metadata(badging, permissions, name, expected_code=None):
+    match = re.search(r"^package: name='com\.avrora\.mobile' versionCode='([0-9]+)' versionName='([0-9]+\.[0-9]+\.[0-9]+)'", badging, re.M)
+    if not match or "application-debuggable" in badging:
+        raise ValueError("Unexpected package or debuggable build")
+    code, version = match.groups()
+    if name != "Avrora-Mobile-" + version + ".apk":
+        raise ValueError("APK filename does not match version")
+    if expected_code is not None and int(code) != expected_code:
+        raise ValueError("Unexpected APK versionCode")
+    declared = set(re.findall(r"^uses-permission(?:-sdk-23)?: name='([^']+)'", permissions, re.M))
+    if declared != EXPECTED_PERMISSIONS:
+        raise ValueError("APK permissions differ from reviewed baseline: " + str(sorted(declared ^ EXPECTED_PERMISSIONS)))
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=pathlib.Path)
@@ -25,8 +41,10 @@ def main():
     if not re.search(r"^Verified using v2 scheme .*: true\s*$", report, re.M):
         raise SystemExit("APK Signature Scheme v2 verification required")
     badging = subprocess.check_output([str(sdk / "aapt"), "dump", "badging", str(args.apk)], text=True)
-    if "package: name='com.avrora.mobile'" not in badging or "application-debuggable" in badging:
-        raise SystemExit("Unexpected package or debuggable build")
+    permissions = subprocess.check_output([str(sdk / "aapt"), "dump", "permissions", str(args.apk)], text=True)
+    run = os.environ.get("GITHUB_RUN_NUMBER")
+    verify_metadata(badging, permissions, args.apk.name, None if run is None else 1000 + int(run))
+    print("APK version and reviewed permission baseline verified")
     if args.test_tamper:
         with tempfile.TemporaryDirectory() as tmp:
             changed = pathlib.Path(tmp) / "tampered-test.apk"

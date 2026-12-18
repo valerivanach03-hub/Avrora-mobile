@@ -68,15 +68,19 @@ def open_tabs(count, action=None, attribute="text"):
         tap(action, attribute, require=((f"Вкладки · {count}", "text"),))
 
 def tap_scroll_setting(value):
-    # Some settings are below the fold on smaller emulator displays.
-    for _ in range(7):
+    # Inspect the visible hierarchy after each swipe; support native button casing.
+    for _ in range(8):
         xml = adb("shell", "rm -f /sdcard/avrora-smoke.xml && uiautomator dump /sdcard/avrora-smoke.xml >/dev/null && cat /sdcard/avrora-smoke.xml")
         nodes = list(ET.fromstring(xml).iter("node"))
-        match = next((n for n in nodes if n.get("text") == value), None)
+        match = next((n for n in nodes if n.get("text") == value or
+                      (n.get("class") == "android.widget.Button" and
+                       n.get("text", "").casefold() == value.casefold())), None)
         if match is not None:
             tap_node(match)
             return
-        scroll = next((n for n in nodes if n.get("scrollable") == "true"), None)
+        scroll = next((n for n in nodes if n.get("class") == "android.widget.ScrollView"), None)
+        if scroll is None:
+            scroll = next((n for n in nodes if n.get("scrollable") == "true"), None)
         if scroll is None:
             break
         left, top, right, bottom = map(int, re.findall(r"\d+", scroll.attrib["bounds"]))
@@ -84,19 +88,23 @@ def tap_scroll_setting(value):
         adb("shell", "input", "swipe", str(x), str(top+(bottom-top)*4//5),
             str(x), str(top+(bottom-top)//5), "350")
         time.sleep(1)
+    # Preserve exact failure state, even if the item is off-screen.
+    adb("pull", "/sdcard/avrora-smoke.xml", "build-smoke/settings-failure.xml")
+    adb("shell", "screencap", "-p", "/sdcard/avrora-settings-failure.png")
+    adb("pull", "/sdcard/avrora-settings-failure.png", "build-smoke/settings-failure.png")
     raise AssertionError("Settings item not found: "+value)
 
 def check_external_link_confirmation():
     # Select and persist browser-only mode, then restore the safe default.
     tap("Меню", "content-desc")
     tap("Настройки")
-    tap_scroll_setting("Внешние приложения")
+    tap("Внешние приложения")
     find_nodes(("Спрашивать", "text"), ("Открывать автоматически", "text"),
                ("Оставаться в браузере", "text"))
     tap("Оставаться в браузере")
     find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap_scroll_setting("Внешние приложения")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Внешние приложения")
     find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
     tap("Открывать автоматически")
     find_node("✓ Выбрано · Только после действия пользователя; без подтверждения")
@@ -106,14 +114,16 @@ def check_external_link_confirmation():
     find_node("✓ Выбрано · Спрашивать")
     tap("Оставаться в браузере")
     find_node("✓ Выбрано · Использовать HTTPS-версию")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Назад в предыдущий раздел", "content-desc")
     tap_scroll_setting("Telegram")
     find_node("✓ Выбрано · Использовать HTTPS-версию")
     tap("Общая настройка")
     find_node("✓ Выбрано · Спрашивать")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap_scroll_setting("Готово")
+    find_node("Вкладки", "content-desc")
     print("Global and Telegram settings selected, persisted and restored to inheritance")
     # Exercise the actual address field and Android dialog without relying
     # on a network connection or an installed third-party application.

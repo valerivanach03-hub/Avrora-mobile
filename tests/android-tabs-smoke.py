@@ -140,6 +140,18 @@ def check_external_link_confirmation():
     print("External Telegram link confirmation and cancellation preserved tab session")
 
 def check_link_security():
+    # Fresh default for Play is automatic; explicit Ask remains available.
+    tap("Меню", "content-desc")
+    tap("Настройки")
+    tap("Внешние приложения")
+    tap_scroll_setting("Google Play")
+    find_node("✓ Выбрано · Только после действия пользователя")
+    tap("Спрашивать")
+    find_node("✓ Выбрано · Подтверждать переход в приложение")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Главная", "content-desc")
     tap("Адрес или поиск")
     adb("shell", "input", "text", "market://details?id=com.example.app")
@@ -168,6 +180,34 @@ def check_link_security():
     tap("Назад в предыдущий раздел", "content-desc")
     tap("Назад в предыдущий раздел", "content-desc")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    open_tabs(3, "Готово")
+    # Restore automatic mode and exercise a real direct Play handoff.
+    tap("Меню", "content-desc")
+    tap("Настройки")
+    tap("Внешние приложения")
+    tap_scroll_setting("Google Play")
+    tap("Открывать автоматически")
+    find_node("✓ Выбрано · Только после действия пользователя")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    tap("Назад в предыдущий раздел", "content-desc")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Главная", "content-desc")
+    tap("Адрес или поиск")
+    adb("shell", "input", "text", "market://details?id=com.example.app")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    time.sleep(3)
+    activities=adb("shell", "dumpsys", "activity", "activities")
+    resumed=[line for line in activities.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line]
+    if any("com.android.vending" in line for line in resumed):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        find_node("Вкладки", "content-desc")
+        print("Direct Play handoff without confirmation passed")
+    else:
+        # Emulator images without Play must fall back to the canonical website.
+        find_node("https://play.google.com/store/apps/details?id=com.example.app")
+        print("Canonical HTTPS fallback without Play confirmation passed")
+    tap("Главная", "content-desc")
     open_tabs(3, "Готово")
     print("Link Security warning, counters and reset passed")
 

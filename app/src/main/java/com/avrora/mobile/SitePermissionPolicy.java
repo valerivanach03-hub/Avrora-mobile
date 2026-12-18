@@ -7,6 +7,11 @@ import java.util.*;
 /** File chooser policy for the top-level HTTPS origin, not individual frames. */
 final class SitePermissionPolicy {
     private SitePermissionPolicy(){}
+    static boolean pickerAuthorityAllowed(String authority,String ownPackage,String providerPackage,boolean readGrant){
+        if(!readGrant||authority==null||authority.isEmpty()||ownPackage==null||ownPackage.isEmpty())return false;
+        String name=authority.toLowerCase(Locale.ROOT),own=ownPackage.toLowerCase(Locale.ROOT);
+        return !name.equals(own)&&!name.startsWith(own+".")&&!ownPackage.equals(providerPackage);
+    }
     static String origin(String raw){
         if(!BrowserSecurity.validHttps(raw))return "";
         try{

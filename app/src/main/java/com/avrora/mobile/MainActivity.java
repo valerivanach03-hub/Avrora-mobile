@@ -1731,6 +1731,7 @@ public class MainActivity extends Activity {
      LinearLayout l=sheet(d,"Настройки",this::menu);
      l.setPadding(dp(16),dp(10),dp(16),dp(16));
      LinearLayout protection=settingsGroup(l,"Защита и производительность");
+     settingsLink(protection,"settings","Внешние приложения",EXTERNAL_MODE_LABELS[externalMode()],()->{d.dismiss();externalLinkSettings();});
      settingsToggle(protection,"shield","Shield 3.0","Блокировка рекламы и всплывающих окон",shield,on->{
          shield=on;prefs.edit().putBoolean("shield",on).apply();
          if(current!=null&&active!=null)applyShieldCosmetics(current,active);
@@ -1751,7 +1752,6 @@ public class MainActivity extends Activity {
      settingsLink(appearance,"moon","Тема оформления",amoled()?"Black AMOLED":"Dark",()->{d.dismiss();themeSettings();});
      settingsLink(appearance,"wallpaper","Обои","Фон главного экрана",()->{d.dismiss();wallpapers();});
      LinearLayout app=settingsGroup(l,"Приложение");
-     settingsLink(app,"settings","Внешние приложения",EXTERNAL_MODE_LABELS[externalMode()],()->{d.dismiss();externalLinkSettings();});
      settingsLink(app,"refresh","Обновление AVRORA","Проверка новой версии",()->{d.dismiss();if(updater==null)updater=new AvroraUpdater(this);updater.settings();});
      Button done=button("Готово",d::dismiss);
      done.setTextSize(15);done.setGravity(Gravity.CENTER);done.setMinimumHeight(0);done.setMinHeight(0);

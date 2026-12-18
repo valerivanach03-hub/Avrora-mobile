@@ -143,18 +143,30 @@ public final class PrivateActivity extends Activity {
     }
     // External apps are outside the disposable private profile. Never hand
     // a website's Intent directly to Android, and always ask before leaving.
+    private android.app.Dialog deceptiveWarning;
     private long lastDeceptiveWarning=-10000L;
+    private String lastDeceptivePage;
     private boolean blockDeceptiveDestination(String url){
         if(!ExternalAppLink.suspiciousDestination(url))return false;
+        if(closing||isFinishing()||web==null||deceptiveWarning!=null||playPromptVisible)return true;
         long now=android.os.SystemClock.elapsedRealtime();
-        if(now-lastDeceptiveWarning>=3000L&&!closing&&!isFinishing()){
-            lastDeceptiveWarning=now;
-            Toast.makeText(this,"Подозрительный адрес: возможная подмена домена. Переход заблокирован.",Toast.LENGTH_LONG).show();
-        }
+        WebView source=web;
+        String original=source.getUrl();
+        if(now-lastDeceptiveWarning<5000L||(lastDeceptiveWarning>=0&&java.util.Objects.equals(lastDeceptivePage,original)))return true;
+        lastDeceptiveWarning=now;lastDeceptivePage=original;
+        String host=ExternalAppLink.warningHost(url);
+        source.post(()->{
+            if(closing||isFinishing()||web!=source||!java.util.Objects.equals(original,source.getUrl())||deceptiveWarning!=null||playPromptVisible)return;
+            android.app.Dialog dialog=ExternalLinkDialog.blocked(this,bg==Color.BLACK,host);
+            deceptiveWarning=dialog;
+            dialog.setOnDismissListener(d->{if(deceptiveWarning==dialog)deceptiveWarning=null;});
+            dialog.show();
+        });
         return true;
     }
     private boolean handlePlayLink(WebView view,String raw,boolean gesture){
         if(closing||isFinishing()||web!=view)return false;
+        if(deceptiveWarning!=null)return !raw.startsWith("https://");
         ExternalAppLink link=MainActivity.externalLink(raw);
         if(link!=null){
             boolean custom=!raw.startsWith("https://");

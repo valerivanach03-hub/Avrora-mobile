@@ -61,6 +61,21 @@ public final class ExternalAppLinkSmokeTest {
         for(int i=0;i<12;i++)if(budget.blocked(true,false,12002L+i))throw new AssertionError("Gesture did not reset budget");
         budget.reset();
         if(budget.blocked(true,false,12100L))throw new AssertionError("Explicit reset failed");
+        String store="intent://details?id=com.example.app#Intent;scheme=market;package=com.android.vending;end";
+        ExternalAppLink.IntentTarget storeTarget=ExternalAppLink.intentTarget(store);
+        if(storeTarget==null||!"market://details?id=com.example.app".equals(storeTarget.data)||!"com.android.vending".equals(storeTarget.packageName))throw new AssertionError("Valid store intent rejected");
+        String telegram="intent://resolve?domain=durov#Intent;scheme=tg;package=org.telegram.messenger;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=https%3A%2F%2Fexample.test;end";
+        ExternalAppLink.IntentTarget telegramTarget=ExternalAppLink.intentTarget(telegram);
+        if(telegramTarget==null||!"tg://resolve?domain=durov".equals(telegramTarget.data))throw new AssertionError("Valid Telegram intent rejected");
+        for(String raw:new String[]{null,store.replace(";end",";component=com.android.vending/.Activity;end"),store.replace(";end",";launchFlags=0x10000000;end"),store.replace(";end",";SEL;end"),store.replace(";end",";S.extra=value;end"),store.replace(";end",";scheme=market;end"),store.replace(";end",";package=com.android.vending;end"),store.replace("scheme=market","scheme=file"),store.replace("com.android.vending","com.whatsapp"),store.replace(";end",";action=android.intent.action.SEND;end"),store.replace(";end",";category=android.intent.category.DEFAULT;end"),store.replace(";end",";end;extra"),store.replace("id=com.example.app","id=com.example.app&id=com.other.app"),store.replace("scheme=market","scheme=%6darket")}){
+            if(ExternalAppLink.intentTarget(raw)!=null)throw new AssertionError("Rejected intent accepted: "+raw);
+        }
+        for(String raw:new String[]{"javascript:alert(1)","file:///tmp/example","content://example/path","data:text/plain,hello","intent://anything","custom:example","MARKET://details?id=com.example.app"}){
+            if(!ExternalAppLink.externalScheme(raw))throw new AssertionError("External scheme missed: "+raw);
+        }
+        for(String raw:new String[]{"https://example.test","http://example.test","example.test:443/path","search words","обычный поиск"}){
+            if(ExternalAppLink.externalScheme(raw))throw new AssertionError("Normal input classified as external: "+raw);
+        }
         System.out.println("External application link smoke tests passed");
     }
 }

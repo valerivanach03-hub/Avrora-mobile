@@ -76,6 +76,11 @@ public final class ExternalAppLinkSmokeTest {
         for(String raw:new String[]{"https://example.test","http://example.test","example.test:443/path","search words","обычный поиск"}){
             if(ExternalAppLink.externalScheme(raw))throw new AssertionError("Normal input classified as external: "+raw);
         }
+        for(boolean gesture:new boolean[]{false,true})
+            for(boolean popup:new boolean[]{false,true})
+                for(boolean redirect:new boolean[]{false,true})
+                    if(ExternalAppLink.directPlayAction(gesture,popup,redirect)!=(gesture&&!popup&&!redirect))
+                        throw new AssertionError("Play handoff requires direct gesture in existing document");
         System.out.println("External application link smoke tests passed");
     }
 }

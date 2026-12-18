@@ -37,7 +37,11 @@ final class SecureDownload {
         progress.setOnCancelListener(d->cancel());progress.show();
         new Thread(()->transfer(url,agent,name,approvedRisk),"avrora-secure-download").start();
     }
-    void cancel(){cancelled=true;}
+    void cancel(){
+        cancelled=true;
+        HttpsURLConnection active=connection;
+        if(active!=null)new Thread(()->{try{active.disconnect();}catch(RuntimeException ignored){}},"avrora-secure-cancel").start();
+    }
     void close(){cancel();if(progress!=null){progress.dismiss();progress=null;}}
     private void check()throws IOException{if(cancelled)throw new IOException("Загрузка отменена.");}
     private void transfer(String original,String agent,String name,int approvedRisk){
@@ -49,14 +53,14 @@ final class SecureDownload {
                 check();
                 if(!DownloadSecurity.validSource(url)){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);throw new IOException("Подозрительный источник.");}
                 HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();connection=c;
-                c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);
+                check();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);
                 c.setUseCaches(false);c.setRequestProperty("Accept-Encoding","identity");
                 if(agent!=null&&agent.length()<1024&&!agent.contains("\r")&&!agent.contains("\n"))c.setRequestProperty("User-Agent",agent);
                 int status=c.getResponseCode();
                 if(status==301||status==302||status==303||status==307||status==308){
-                    String next=DownloadSecurity.redirectTarget(url,c.getHeaderField("Location"),hops);
+                    String next=DownloadSecurity.checkedRedirectTarget(url,c.getHeaderField("Location"),hops,approvedRisk);
                     c.disconnect();connection=null;
-                    if(next==null){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);error="Небезопасное или слишком длинное перенаправление.";throw new IOException();}
+                    if(next==null){a.linkSecurityStats.record(LinkSecurityStats.Event.DOWNLOAD_BLOCK);error="Небезопасное перенаправление, превышен лимит переходов или изменился тип файла.";throw new IOException();}
                     url=next;continue;
                 }
                 if(status!=200)throw new IOException();

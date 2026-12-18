@@ -144,6 +144,30 @@ public final class PrivateActivity extends Activity {
     // a website's Intent directly to Android, and always ask before leaving.
     private boolean handlePlayLink(WebView view,String raw,boolean gesture){
         if(closing||isFinishing()||web!=view)return false;
+        ExternalAppLink link=MainActivity.externalLink(raw);
+        if(link!=null){
+            boolean custom=!raw.startsWith("https://");
+            if(!gesture)return custom;
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(playPromptVisible||now-lastPlayPrompt<3000L)return custom;
+            lastPlayPrompt=now;playPromptVisible=true;
+            final String original=view.getUrl();
+            Runnable website=()->{
+                if(closing||isFinishing()||web!=view||!java.util.Objects.equals(original,view.getUrl()))return;
+                String url=custom?link.webUrl:raw;
+                address.setPageAddress(url,true);view.loadUrl(url);
+            };
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Открыть "+link.label+"?")
+                .setMessage(link.webUrl+"\nВнешнее приложение находится вне приватного режима. При выходе из Avrora приватное окно закрывается.")
+                .setNegativeButton("Отмена",null)
+                .setNeutralButton("На сайте",(d,w)->website.run())
+                .setPositiveButton("Открыть",(d,w)->{
+                    if(!closing&&!isFinishing()&&web==view&&java.util.Objects.equals(original,view.getUrl())&&!MainActivity.launchExternal(this,link))website.run();
+                }).create();
+            dialog.setOnDismissListener(d->playPromptVisible=false);dialog.show();
+            return true;
+        }
         String id=MainActivity.playAppId(raw);
         if(id==null)return false;
         boolean custom=!raw.startsWith("https://");
@@ -172,7 +196,7 @@ public final class PrivateActivity extends Activity {
     private void go(){
         if(closing||web==null)return;
         String t=address.getText().toString().trim();if(t.isEmpty())return;
-        if((t.startsWith("market://")||t.startsWith("intent://"))&&handlePlayLink(web,t,true))return;
+        if((t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&MainActivity.externalLink(t)!=null))&&handlePlayLink(web,t,true))return;
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
         if(cleanLinks)u=LinkPrivacy.clean(u);

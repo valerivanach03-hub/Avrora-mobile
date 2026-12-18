@@ -33,6 +33,34 @@ final class ExternalAppLink {
             return matches(id,"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")&&id.length()<=255?id:null;
         }catch(Exception ignored){return null;}
     }
+    // Detect explicit impersonation of supported service hosts in the authority,
+    // not in a page path or query. This is a local heuristic, not a reputation list.
+    static boolean suspiciousDestination(String raw){
+        if(raw==null||raw.length()>16384)return false;
+        try{
+            URI uri=new URI(raw);
+            if(!"https".equalsIgnoreCase(uri.getScheme())&&!"http".equalsIgnoreCase(uri.getScheme()))return false;
+            String authority=uri.getRawAuthority();
+            if(authority==null)return false;
+            String lower=authority.toLowerCase(java.util.Locale.ROOT);
+            if(lower.indexOf('@')>=0||lower.indexOf('%')>=0)return true;
+            String host=uri.getHost();
+            if(host==null)host=authority;
+            host=java.net.IDN.toASCII(host,java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(java.util.Locale.ROOT);
+            if(host.endsWith("."))host=host.substring(0,host.length()-1);
+            String[] trusted={"google.com","youtube.com","youtu.be","t.me","telegram.org","wa.me","whatsapp.com","rustore.ru"};
+            for(String domain:trusted){
+                if(host.equals(domain)||host.endsWith("."+domain))return false;
+            }
+            for(String domain:trusted){
+                if(host.startsWith(domain+".")||host.contains("."+domain+"."))return true;
+            }
+        }catch(Exception ignored){}
+        return false;
+    }
+    static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
+        return !redirect&&(gesture||popupGesture);
+    }
     static ExternalAppLink parse(String raw){
         if(raw==null||raw.length()>2048||raw.indexOf('\\')>=0)return null;
         try{

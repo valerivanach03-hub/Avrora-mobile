@@ -288,5 +288,10 @@ final class DownloadPanel {
         .setMessage(e.active()?"Скачивание будет остановлено, а неполный файл удалён.":"Запись и скачанный файл будут удалены с устройства.")
         .setNegativeButton("Нет",null).setPositiveButton(e.active()?"Отменить загрузку":"Удалить",(x,y)->{try{manager.remove(e.id);lastSnapshot=null;refresh();}catch(Exception ex){toast("Не удалось удалить загрузку");}}).show();
     }
+    // Protected transport is foreground-only; ordinary system downloads remain managed by Android.
+    void onStop(){
+        if(downloadConfirmation!=null)downloadConfirmation.dismiss();
+        if(secure!=null&&secure.busy())secure.cancel();
+    }
     void close(){if(apkInspection!=null)apkInspection.dismiss();if(secure!=null)secure.close();if(downloadConfirmation!=null)downloadConfirmation.dismiss();downloadConfirmation=null;if(blob!=null)blob.close();handler.removeCallbacks(tick);generation++;rates.clear();if(dialog!=null)dialog.dismiss();dialog=null;list=null;summary=null;}
 }

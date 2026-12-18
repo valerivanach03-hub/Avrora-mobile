@@ -156,8 +156,8 @@ def check_link_security():
     find_nodes(("Переход заблокирован", "text"), ("Возможная подмена домена", "text"),
                ("t.me.example.invalid", "text"))
     tap("Остаться на странице")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    # Return to home explicitly to cancel any address editing.
+    find_node("Адрес или поиск")
+    # Return to home explicitly after the blocked navigation.
     tap("Главная", "content-desc")
     tap("Меню", "content-desc")
     tap("Настройки")

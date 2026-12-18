@@ -83,6 +83,41 @@ final class ExternalAppLink {
             return java.net.IDN.toASCII(host,java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(java.util.Locale.ROOT);
         }catch(Exception ignored){return "";}
     }
+    // Inspect explicit redirect parameters only. No network lookup and no URL retention.
+    static String suspiciousNestedHost(String raw){
+        if(raw==null||raw.length()>16384)return null;
+        try{
+            String query=new URI(raw).getRawQuery();
+            if(query==null)return null;
+            for(String part:query.split("&",65)){
+                int eq=part.indexOf('=');
+                if(eq<=0)continue;
+                String key=java.net.URLDecoder.decode(part.substring(0,eq),"UTF-8").toLowerCase(java.util.Locale.ROOT);
+                if(!key.matches("url|redirect|redirect_url|redirect_uri|next|target|destination|continue|return_url"))continue;
+                String value=part.substring(eq+1);
+                for(int i=0;i<3;i++){
+                    if(value.startsWith("//"))value="https:"+value;
+                    if(suspiciousDestination(value))return warningHost(value);
+                    String decoded=java.net.URLDecoder.decode(value,"UTF-8");
+                    if(decoded.equals(value)||decoded.length()>16384)break;
+                    value=decoded;
+                }
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
+    // Count only redirects reported by WebView, within a bounded time window.
+    static final class RedirectBudget {
+        private long started=-1L;
+        private int count;
+        void reset(){started=-1L;count=0;}
+        boolean blocked(boolean redirect,boolean gesture,long now){
+            if(!redirect){if(gesture)reset();return false;}
+            if(started<0||now<started||now-started>=10000L){started=now;count=0;}
+            if(count<13)count++;
+            return count>=13;
+        }
+    }
     static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
         return !redirect&&(gesture||popupGesture);
     }

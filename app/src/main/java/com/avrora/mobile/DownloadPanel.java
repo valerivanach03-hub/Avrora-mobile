@@ -218,6 +218,12 @@ final class DownloadPanel {
                 }
                 if(checked<0){toast("Не удалось проверить файл или установочный пакет.");return;}
                 if(inspected!=null){showApkInspection(inspected,openGeneration);return;}
+                if(checked>=2){
+                    a.linkSecurityStats.record(LinkSecurityStats.Event.FILE_OPEN_WARNING);
+                    new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Исполняемый файл")
+                        .setMessage(DownloadSecurity.warning(checked)+"\n\nAvrora не запускает исполняемые и установочные файлы.")
+                        .setPositiveButton("Закрыть",null).show();return;
+                }
                 if(checked>0){
                     a.linkSecurityStats.record(LinkSecurityStats.Event.FILE_OPEN_WARNING);
                     AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")
@@ -256,30 +262,22 @@ final class DownloadPanel {
             "\n\nSHA-256 сертификатов:\n"+(fingerprints.isEmpty()?"Нет данных":fingerprints)+
             "\n\nSHA-256 файла:\n"+apk.sha256+
             "\n\nОкончательную проверку подписи выполняет Android при установке. Это не антивирусная проверка.";
-        final boolean[] handedOff={false};
-        AlertDialog.Builder builder=new AlertDialog.Builder(a,a.dialogTheme())
-            .setTitle(blocked?"Установка заблокирована":"Сведения об APK")
-            .setMessage(body).setNegativeButton(blocked?"Закрыть":"Отмена",null);
-        if(!blocked)builder.setPositiveButton("К установщику",(d,w)->{
-            if(!alive()||a.stopped||generation!=openGeneration)return;
-            try{
-                Uri uri=Uri.parse("content://"+a.getPackageName()+".inspectedapks/"+apk.file.getName());
-                Intent i=new Intent(Intent.ACTION_VIEW);
-                i.setDataAndType(uri,"application/vnd.android.package-archive");
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                i.setClipData(ClipData.newRawUri("APK",uri));
-                a.startActivity(i);handedOff[0]=true;
-            }catch(Exception ex){toast("Не удалось открыть установщик Android.");}
-        });
-        AlertDialog warning=builder.create();apkInspection=warning;
-        warning.setCanceledOnTouchOutside(false);
-        warning.setOnDismissListener(d->{if(apkInspection==warning)apkInspection=null;if(!handedOff[0])apk.discard();});
-        warning.show();protectConfirmation(warning);
+        AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme())
+            .setTitle(blocked?"Подпись не подтверждена":"Сведения об APK")
+            .setMessage(body+"\n\nУстановка APK из Avrora отключена.")
+            .setPositiveButton("Закрыть",null).create();
+        apkInspection=warning;warning.setCanceledOnTouchOutside(false);
+        warning.setOnDismissListener(d->{if(apkInspection==warning)apkInspection=null;apk.discard();});
+        warning.show();
     }
     private void openConfirmed(Entry e){
         if(!alive()||a.stopped||!e.complete())return;
         try{Uri uri=manager.getUriForDownloadedFile(e.id);if(uri==null)throw new IllegalStateException();String mime=manager.getMimeTypeForDownloadedFile(e.id);
-            Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,mime==null?"*/*":mime);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Файл",uri));a.startActivity(i);
+            // Never hand ambiguous or executable content to an external installer.
+            if(!DownloadSecurity.safeViewerMime(mime)||DownloadSecurity.risk(null,e.title,null,mime)>=2){
+                toast("Этот тип файла не открывается из Avrora.");return;
+            }
+            Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,mime);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Файл",uri));a.startActivity(i);
         }catch(Exception ex){toast("Не удалось открыть файл. Возможно, он удалён или нет подходящего приложения.");}
     }
     private void confirmRemove(Entry e){

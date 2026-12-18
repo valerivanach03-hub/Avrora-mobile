@@ -394,11 +394,52 @@ public class MainActivity extends Activity {
      if(current==tab&&opener!=null)select(opener);
      closeTab(tab);
  }
- private static final int EXTERNAL_ASK=0,EXTERNAL_AUTO=1,EXTERNAL_WEB=2;
+ private static final int EXTERNAL_INHERIT=-1,EXTERNAL_ASK=0,EXTERNAL_AUTO=1,EXTERNAL_WEB=2;
+ private static final String[] EXTERNAL_APP_PACKAGES={"com.android.vending","org.telegram.messenger","com.whatsapp","com.google.android.youtube","ru.vk.store"};
+ private static final String[] EXTERNAL_APP_NAMES={"Google Play","Telegram","WhatsApp","YouTube","RuStore"};
  private static final String[] EXTERNAL_MODE_LABELS={"Спрашивать","Открывать автоматически","Оставаться в браузере"};
  private int externalMode(){
      int mode=prefs.getInt("external_app_mode",EXTERNAL_ASK);
      return mode>=EXTERNAL_ASK&&mode<=EXTERNAL_WEB?mode:EXTERNAL_ASK;
+ }
+ private int externalAppIndex(String packageName){
+     for(int i=0;i<EXTERNAL_APP_PACKAGES.length;i++)if(EXTERNAL_APP_PACKAGES[i].equals(packageName))return i;
+     return -1;
+ }
+ private String externalAppKey(int index){return "external_app_mode_"+EXTERNAL_APP_PACKAGES[index];}
+ private int externalOverride(int index){
+     int mode=prefs.getInt(externalAppKey(index),EXTERNAL_INHERIT);
+     return mode>=EXTERNAL_ASK&&mode<=EXTERNAL_WEB?mode:EXTERNAL_INHERIT;
+ }
+ private int externalMode(String packageName){
+     int index=externalAppIndex(packageName);
+     int override=index<0?EXTERNAL_INHERIT:externalOverride(index);
+     return override==EXTERNAL_INHERIT?externalMode():override;
+ }
+ private String externalOverrideLabel(int index){
+     int override=externalOverride(index);
+     return override==EXTERNAL_INHERIT?"Общая настройка · "+EXTERNAL_MODE_LABELS[externalMode()]:EXTERNAL_MODE_LABELS[override];
+ }
+ private void externalAppSettings(int index){
+     if(index<0||index>=EXTERNAL_APP_NAMES.length)return;
+     Dialog d=new Dialog(this);
+     LinearLayout l=sheet(d,EXTERNAL_APP_NAMES[index],this::externalLinkSettings);
+     l.setPadding(dp(16),dp(10),dp(16),dp(16));
+     LinearLayout group=settingsGroup(l,"Открытие ссылок");
+     settingsLink(group,"settings","Общая настройка",(externalOverride(index)==EXTERNAL_INHERIT?"✓ Выбрано · ":"")+EXTERNAL_MODE_LABELS[externalMode()],()->{
+         prefs.edit().remove(externalAppKey(index)).apply();d.dismiss();externalAppSettings(index);
+     });
+     String[] detail={"Подтверждать переход в приложение","Только после действия пользователя","Использовать HTTPS-версию"};
+     for(int i=0;i<EXTERNAL_MODE_LABELS.length;i++){
+         final int mode=i;
+         settingsLink(group,"settings",EXTERNAL_MODE_LABELS[i],(externalOverride(index)==i?"✓ Выбрано · ":"")+detail[i],()->{
+             prefs.edit().putInt(externalAppKey(index),mode).apply();d.dismiss();externalAppSettings(index);
+         });
+     }
+     TextView note=label("Индивидуальная настройка действует только в обычном режиме.",12,muted);
+     note.setPadding(dp(4),dp(12),dp(4),dp(8));l.addView(note);
+     diagnosticButton(l,"Готово",false,()->{d.dismiss();externalLinkSettings();});
+     d.show();d.getWindow().setLayout(-1,-2);
  }
  private void externalWebsite(Tab tab,WebView view,String url){
      final long generation=tab.navigationGeneration;
@@ -418,6 +459,22 @@ public class MainActivity extends Activity {
              prefs.edit().putInt("external_app_mode",mode).apply();d.dismiss();externalLinkSettings();
          });
      }
+     LinearLayout individual=settingsGroup(l,"Отдельно для приложений");
+     for(int i=0;i<EXTERNAL_APP_NAMES.length;i++){
+         final int index=i;
+         settingsLink(individual,"settings",EXTERNAL_APP_NAMES[i],externalOverrideLabel(i),()->{d.dismiss();externalAppSettings(index);});
+     }
+     LinearLayout reset=settingsGroup(l,"Управление");
+     settingsLink(reset,"refresh","Сбросить индивидуальные настройки","Вернуть общую настройку для всех приложений",()->{
+         new AlertDialog.Builder(this).setTitle("Сбросить индивидуальные настройки?")
+             .setMessage("Общий режим открытия ссылок не изменится.")
+             .setNegativeButton("Отмена",null)
+             .setPositiveButton("Сбросить",(dialog,which)->{
+                 android.content.SharedPreferences.Editor editor=prefs.edit();
+                 for(int i=0;i<EXTERNAL_APP_PACKAGES.length;i++)editor.remove(externalAppKey(i));
+                 editor.apply();d.dismiss();externalLinkSettings();
+             }).show();
+     });
      TextView note=label("Действует в обычном режиме. В приватном окне всегда требуется подтверждение. Неизвестные схемы и фоновые запуски заблокированы.",12,muted);
      note.setPadding(dp(4),dp(12),dp(4),dp(8));l.addView(note);
      diagnosticButton(l,"Готово",false,()->{d.dismiss();settings();});
@@ -430,7 +487,7 @@ public class MainActivity extends Activity {
      if(link==null)return false;
      boolean custom=!raw.startsWith("https://");
      if(!gesture)return custom;
-     int mode=externalMode();
+     int mode=externalMode(link.packageName);
      if(externalPromptVisible||playPromptVisible)return custom;
      if(mode==EXTERNAL_WEB){
          if(custom)externalWebsite(tab,view,link.webUrl);
@@ -481,7 +538,7 @@ public class MainActivity extends Activity {
      if(id==null)return false;
      boolean custom=!raw.startsWith("https://");
      boolean userAction=gesture||popupGesture;
-     int mode=externalMode();
+     int mode=externalMode("com.android.vending");
      if(playPromptVisible||externalPromptVisible)return custom;
      if(!userAction&&!custom)return false;
      if(mode==EXTERNAL_WEB){

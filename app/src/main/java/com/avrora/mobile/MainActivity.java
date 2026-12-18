@@ -392,7 +392,7 @@ public class MainActivity extends Activity {
  }
  private String externalAppKey(int index){return "external_app_mode_"+EXTERNAL_APP_PACKAGES[index];}
  private int externalOverride(int index){
-     int mode=prefs.getInt(externalAppKey(index),EXTERNAL_INHERIT);
+     int mode=prefs.getInt(externalAppKey(index),"com.android.vending".equals(EXTERNAL_APP_PACKAGES[index])?EXTERNAL_AUTO:EXTERNAL_INHERIT);
      return mode>=EXTERNAL_ASK&&mode<=EXTERNAL_WEB?mode:EXTERNAL_INHERIT;
  }
  private int externalMode(String packageName){
@@ -411,7 +411,7 @@ public class MainActivity extends Activity {
      l.setPadding(dp(16),dp(10),dp(16),dp(16));
      LinearLayout group=settingsGroup(l,"Открытие ссылок");
      settingsLink(group,"settings","Общая настройка",(externalOverride(index)==EXTERNAL_INHERIT?"✓ Выбрано · ":"")+EXTERNAL_MODE_LABELS[externalMode()],()->{
-         prefs.edit().remove(externalAppKey(index)).apply();d.dismiss();externalAppSettings(index);
+         prefs.edit().putInt(externalAppKey(index),EXTERNAL_INHERIT).apply();d.dismiss();externalAppSettings(index);
      });
      String[] detail={"Подтверждать переход в приложение","Только после действия пользователя","Использовать HTTPS-версию"};
      for(int i=0;i<EXTERNAL_MODE_LABELS.length;i++){
@@ -449,7 +449,7 @@ public class MainActivity extends Activity {
          settingsLink(individual,"settings",EXTERNAL_APP_NAMES[i],externalOverrideLabel(i),()->{d.dismiss();externalAppSettings(index);});
      }
      LinearLayout reset=settingsGroup(l,"Управление");
-     settingsLink(reset,"refresh","Сбросить индивидуальные настройки","Вернуть общую настройку для всех приложений",()->{
+     settingsLink(reset,"refresh","Сбросить индивидуальные настройки","Google Play — автоматически, остальные — общая настройка",()->{
          new AlertDialog.Builder(this).setTitle("Сбросить индивидуальные настройки?")
              .setMessage("Общий режим открытия ссылок не изменится.")
              .setNegativeButton("Отмена",null)
@@ -568,21 +568,21 @@ public class MainActivity extends Activity {
      boolean custom=!raw.startsWith("https://");
      int mode=externalMode("com.android.vending");
      if(playPromptVisible||externalPromptVisible)return custom;
-     if(!userAction&&!custom)return false;
+     if(!userAction)return custom;
      if(mode==EXTERNAL_WEB){
          if(custom&&userAction)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
          return custom;
      }
-     if(mode==EXTERNAL_AUTO&&gesture&&!redirect){
+     if(mode==EXTERNAL_AUTO&&userAction){
          if(!custom){
              if(!launchPlay(this,id))return false;
              markExternalPopup(tab);
          }else finishPlayNavigation(tab,view,id,true);
          return true;
      }
-     // No external app launches from redirects without a user confirmation.
+     // Confirmation is only for an explicitly selected ask mode and a direct action.
      long now=SystemClock.elapsedRealtime();
-     if((!userAction&&(!secureUrl(tab.url)||!tab.securityError.isEmpty()))||now-lastPlayPrompt<1500L)return custom;
+     if(now-lastPlayPrompt<1500L)return custom;
      lastPlayPrompt=now;playPromptVisible=true;
      final long generation=tab.navigationGeneration;
      final String destination="https://play.google.com/store/apps/details?id="+id;
@@ -1143,6 +1143,7 @@ public class MainActivity extends Activity {
      current.redirectBudget.reset();
      if(blockDeceptiveDestination(active,u)){if(entered&&address!=null)address.cancelEditing();return;}
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
+     if(entered&&playAppId(u)!=null&&handlePlayNavigation(current,active,u,true)){if(address!=null)address.cancelEditing();return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);
      cancelWebFile();
      Tab tab=current;WebView web=active;

@@ -331,22 +331,12 @@ public class MainActivity extends Activity {
  // Never launch an Intent supplied by a website or relax HTTPS resource policy.
  static String playAppId(String raw){
      if(raw==null||raw.length()>16384)return null;
+     if(!raw.startsWith("intent://"))return ExternalAppLink.playAppId(raw);
      try{
-         Uri u;
-         if(raw.startsWith("intent://")){
-             Intent parsed=Intent.parseUri(raw,Intent.URI_INTENT_SCHEME);
-             if(!"com.android.vending".equals(parsed.getPackage()))return null;
-             u=parsed.getData();
-         }else u=Uri.parse(raw);
-         if(u==null||!u.isHierarchical())return null;
-         boolean market="market".equals(u.getScheme())&&"details".equals(u.getEncodedAuthority())&&(u.getEncodedPath()==null||u.getEncodedPath().isEmpty()||"/".equals(u.getEncodedPath()));
-         boolean web="https".equals(u.getScheme())&&"play.google.com".equals(u.getEncodedAuthority())&&"/store/apps/details".equals(u.getEncodedPath())&&BrowserSecurity.validHttps(u.toString());
-         if(!market&&!web)return null;
-         java.util.List<String> ids=u.getQueryParameters("id");
-         if(ids.size()!=1)return null;
-         String id=ids.get(0);
-         return id.length()<=255&&id.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")?id:null;
-     }catch(Exception e){return null;}
+         Intent parsed=Intent.parseUri(raw,Intent.URI_INTENT_SCHEME);
+         if(!"com.android.vending".equals(parsed.getPackage()))return null;
+         return ExternalAppLink.playAppId(parsed.getDataString());
+     }catch(Exception ignored){return null;}
  }
  static boolean launchPlay(Activity activity,String id){
      try{
@@ -503,18 +493,14 @@ public class MainActivity extends Activity {
      lastExternalPrompt=now;externalPromptVisible=true;
      final long generation=tab.navigationGeneration;
      Runnable website=()->{
-         if(!destroying&&current==tab&&active==view&&tab.navigationGeneration==generation)
-             go(custom?link.webUrl:raw);
+         if(!destroying&&!stopped&&current==tab&&active==view&&tab.web==view&&tab.navigationGeneration==generation)
+             externalWebsite(tab,view,link.webUrl);
      };
-     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть "+link.label+"?")
-         .setMessage(link.webUrl)
-         .setNegativeButton("Отмена",null)
-         .setNeutralButton("На сайте",(d,w)->website.run())
-         .setPositiveButton("Открыть",(d,w)->{
-             if(destroying||stopped||current!=tab||active!=view||tab.navigationGeneration!=generation)return;
+     Dialog dialog=ExternalLinkDialog.create(this,amoled(),false,link.label,link.webUrl,null,()->{
+             if(destroying||stopped||current!=tab||active!=view||tab.web!=view||tab.navigationGeneration!=generation||!tab.securityError.isEmpty())return;
              if(!launchExternal(this,link)){website.run();return;}
              markExternalPopup(tab);
-         }).create();
+         },website);
      dialog.setOnDismissListener(d->externalPromptVisible=false);dialog.show();
      return true;
  }
@@ -530,9 +516,11 @@ public class MainActivity extends Activity {
      }
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
+     if(tab==null||view==null)return false;
      boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
      tab.playPopupUntil=0L;
      if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
+     if(!tab.securityError.isEmpty())return !raw.startsWith("https://");
      if(handleExternalNavigation(tab,view,raw,gesture||popupGesture))return true;
      String id=playAppId(raw);
      if(id==null)return false;
@@ -557,15 +545,12 @@ public class MainActivity extends Activity {
      if((!userAction&&(!secureUrl(tab.url)||!tab.securityError.isEmpty()))||now-lastPlayPrompt<1500L)return custom;
      lastPlayPrompt=now;playPromptVisible=true;
      final long generation=tab.navigationGeneration;
-     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть Google Play?")
-         .setMessage(id)
-         .setNegativeButton("Отмена",null)
-         .setNeutralButton("На сайте",(d,w)->{
-             if(tab.navigationGeneration==generation)externalWebsite(tab,view,custom?"https://play.google.com/store/apps/details?id="+id:raw);
-         })
-         .setPositiveButton("Открыть",(d,w)->{
-             if(tab.navigationGeneration==generation)finishPlayNavigation(tab,view,id,true);
-         }).create();
+     final String destination="https://play.google.com/store/apps/details?id="+id;
+     Dialog dialog=ExternalLinkDialog.create(this,amoled(),false,"Google Play",destination,"Идентификатор приложения: "+id,()->{
+             if(tab.navigationGeneration==generation&&tab.securityError.isEmpty())finishPlayNavigation(tab,view,id,true);
+         },()->{
+             if(tab.navigationGeneration==generation&&tab.securityError.isEmpty())externalWebsite(tab,view,destination);
+         });
      dialog.setOnDismissListener(d->playPromptVisible=false);
      dialog.show();
      return true;

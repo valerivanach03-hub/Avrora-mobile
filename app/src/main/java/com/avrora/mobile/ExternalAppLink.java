@@ -121,6 +121,12 @@ final class ExternalAppLink {
     static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
         return !redirect&&(gesture||popupGesture);
     }
+    // A gesture inherited by a newly opened window is not an explicit
+    // request to leave the browser. Require a direct action on this page
+    // (or a trusted address-bar submission) and never a redirect.
+    static boolean directPlayAction(boolean gesture,boolean initialPopup,boolean redirect,boolean entered){
+        return !redirect&&gesture&&(entered||!initialPopup);
+    }
     // Parse the small intent URI subset we support without Android Intent.parseUri.
     // No components, selectors, flags, arbitrary extras or supplied fallback URLs
     // are ever interpreted or forwarded to Android.

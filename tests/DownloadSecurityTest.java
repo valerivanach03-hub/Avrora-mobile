@@ -41,6 +41,10 @@ public final class DownloadSecurityTest {
             if(bytes.length!=2||DownloadSecurity.contentRisk(bytes)!=2)throw new AssertionError("Short input prefix");
             if(DownloadSecurity.readPrefix(new java.io.ByteArrayInputStream(new byte[80])).length!=16)throw new AssertionError("Unbounded prefix");
         }catch(java.io.IOException e){throw new AssertionError(e);}
+        for(String mime:new String[]{"image/png","audio/mpeg","video/mp4","application/pdf","application/zip","text/plain"})
+            if(!DownloadSecurity.safeViewerMime(mime))throw new AssertionError("Safe viewer type rejected");
+        for(String mime:new String[]{null,"*/*","application/octet-stream","application/vnd.android.package-archive","application/x-executable","text/html","text/javascript"})
+            if(DownloadSecurity.safeViewerMime(mime))throw new AssertionError("Unsafe viewer type allowed");
         System.out.println("Download security tests passed");
     }
 }

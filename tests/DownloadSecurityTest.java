@@ -41,6 +41,14 @@ public final class DownloadSecurityTest {
             if(bytes.length!=2||DownloadSecurity.contentRisk(bytes)!=2)throw new AssertionError("Short input prefix");
             if(DownloadSecurity.readPrefix(new java.io.ByteArrayInputStream(new byte[80])).length!=16)throw new AssertionError("Unbounded prefix");
         }catch(java.io.IOException e){throw new AssertionError(e);}
+        if(DownloadSecurity.checkedRedirectTarget(base,"/report.pdf",0,0)==null)throw new AssertionError("Benign redirect rejected");
+        if(DownloadSecurity.checkedRedirectTarget(base,"/archive.zip",0,0)!=null)throw new AssertionError("Unapproved archive redirect");
+        if(DownloadSecurity.checkedRedirectTarget(base,"/app.apk",0,1)!=null)throw new AssertionError("Unapproved executable redirect");
+        if(DownloadSecurity.checkedRedirectTarget(base,"/app%252eapk",0,1)!=null)throw new AssertionError("Encoded executable redirect");
+        if(DownloadSecurity.checkedRedirectTarget(base,"https://cdn.example.test/app.apk",4,2)==null)throw new AssertionError("Approved HTTPS redirect rejected");
+        if(DownloadSecurity.checkedRedirectTarget(base,"http://cdn.example.test/app.apk",0,2)!=null)throw new AssertionError("HTTP downgrade");
+        if(DownloadSecurity.checkedRedirectTarget(base,"/app.apk",5,2)!=null)throw new AssertionError("Too many redirects");
+        if(DownloadSecurity.checkedRedirectTarget(base,"/report.pdf",0,3)!=null)throw new AssertionError("Invalid approval");
         System.out.println("Download security tests passed");
     }
 }

@@ -230,7 +230,11 @@ public final class PrivateActivity extends Activity {
     private void go(){
         if(closing||web==null)return;
         String t=address.getText().toString().trim();if(t.isEmpty())return;
-        if((t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&MainActivity.externalLink(t)!=null))&&handlePlayLink(web,t,true))return;
+        if(ExternalAppLink.externalScheme(t)){
+            if(!handlePlayLink(web,t,true))showBlockedDestination("","Недопустимый тип ссылки","Avrora не разрешает запуск неизвестных приложений, локальных ресурсов или непроверенных команд.");
+            address.cancelEditing();
+            return;
+        }
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
         redirectBudget.reset();
         if(blockDeceptiveDestination(u))return;

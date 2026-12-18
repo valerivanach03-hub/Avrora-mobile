@@ -374,6 +374,26 @@ public class MainActivity extends Activity {
          activity.startActivity(i);return true;
      }catch(ActivityNotFoundException|SecurityException e){return false;}
  }
+ // Defer removal of an unused popup until the activity is foregrounded.
+ private Tab pendingExternalPopup;
+ private long pendingExternalGeneration;
+ private void markExternalPopup(Tab tab){
+     if(tab.url.isEmpty()&&!tab.openerId.isEmpty()){
+         pendingExternalPopup=tab;pendingExternalGeneration=tab.navigationGeneration;
+         root.post(this::restoreExternalPopup);
+     }
+ }
+ private void restoreExternalPopup(){
+     if(stopped||destroying||exitCleaning)return;
+     Tab tab=pendingExternalPopup;
+     if(tab==null)return;
+     pendingExternalPopup=null;
+     if(!pages.contains(tab)||!tab.url.isEmpty()||tab.navigationGeneration!=pendingExternalGeneration||!tab.securityError.isEmpty()||tab.rendererLost)return;
+     Tab opener=null;
+     for(Tab candidate:pages)if(candidate!=tab&&tab.openerId.equals(candidate.id)){opener=candidate;break;}
+     if(current==tab&&opener!=null)select(opener);
+     closeTab(tab);
+ }
  private boolean externalPromptVisible;
  private long lastExternalPrompt=-10000L;
  private boolean handleExternalNavigation(Tab tab,WebView view,String raw,boolean gesture){
@@ -382,7 +402,7 @@ public class MainActivity extends Activity {
      boolean custom=!raw.startsWith("https://");
      if(!gesture)return custom;
      long now=SystemClock.elapsedRealtime();
-     if(externalPromptVisible||now-lastExternalPrompt<1500L)return custom;
+     if(externalPromptVisible||playPromptVisible||now-lastExternalPrompt<1500L)return custom;
      lastExternalPrompt=now;externalPromptVisible=true;
      final long generation=tab.navigationGeneration;
      Runnable website=()->{
@@ -396,9 +416,7 @@ public class MainActivity extends Activity {
          .setPositiveButton("Открыть",(d,w)->{
              if(destroying||stopped||current!=tab||active!=view||tab.navigationGeneration!=generation)return;
              if(!launchExternal(this,link)){website.run();return;}
-             if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
-                 if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
-             });
+             markExternalPopup(tab);
          }).create();
      dialog.setOnDismissListener(d->externalPromptVisible=false);dialog.show();
      return true;
@@ -409,9 +427,7 @@ public class MainActivity extends Activity {
      if(destroying||stopped||current!=tab||active!=view||tab.web!=view)return;
      if(launchPlay(this,id)){
          // A target=_blank click must not leave a blank tab behind.
-         if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
-             if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
-         });
+         markExternalPopup(tab);
      }else if(custom){
          root.post(()->{
              if(!destroying&&current==tab&&active==view)go("https://play.google.com/store/apps/details?id="+id);
@@ -429,9 +445,7 @@ public class MainActivity extends Activity {
      if(gesture||popupGesture){
          if(!custom){
              if(!launchPlay(this,id))return false; // Keep the original HTTPS URL.
-             if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
-                 if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
-             });
+             markExternalPopup(tab);
          }else finishPlayNavigation(tab,view,id,true);
          return true;
      }
@@ -439,12 +453,15 @@ public class MainActivity extends Activity {
      // HTTPS stays in the browser; a custom store link needs explicit consent.
      if(!custom)return false;
      long now=SystemClock.elapsedRealtime();
-     if(!secureUrl(tab.url)||!tab.securityError.isEmpty()||playPromptVisible||now-lastPlayPrompt<3000L)return true;
+     if(!secureUrl(tab.url)||!tab.securityError.isEmpty()||playPromptVisible||externalPromptVisible||now-lastPlayPrompt<3000L)return true;
      lastPlayPrompt=now;playPromptVisible=true;
+     final long generation=tab.navigationGeneration;
      AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть Google Play?")
          .setMessage(id)
          .setNegativeButton("Отмена",null)
-         .setPositiveButton("Открыть",(d,w)->finishPlayNavigation(tab,view,id,true)).create();
+         .setPositiveButton("Открыть",(d,w)->{
+             if(tab.navigationGeneration==generation)finishPlayNavigation(tab,view,id,true);
+         }).create();
      dialog.setOnDismissListener(d->playPromptVisible=false);
      dialog.show();
      return true;
@@ -640,7 +657,7 @@ public class MainActivity extends Activity {
      if(!hasFocus){cancelFullscreenRehide();return;}
      if(fullScreen){applyFullScreen(getWindow(),true);if(root!=null)root.requestApplyInsets();}
  }
- @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;startThermalMonitor();resumeForegroundSave();frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();syncForegroundProgress();}
+ @Override protected void onStart(){super.onStart();if(!privateSweepScheduled){privateSweepScheduled=true;root.postDelayed(privateSweepTask,1500L);}stopped=false;restoreExternalPopup();startThermalMonitor();resumeForegroundSave();frameStats.start(getWindow(),getWindowManager().getDefaultDisplay().getRefreshRate());if(fullScreen)applyFullScreen(getWindow(),true);revealChrome();if(dynamicChrome!=null)dynamicChrome.resumeHandle();applyEco();root.removeCallbacks(startupUpdateCheck);if(prefs.getBoolean("auto_update",true))root.postDelayed(startupUpdateCheck,300L);if(firstLayoutMs>=0)scheduleJournalInitialization();syncForegroundProgress();}
  private void resumeForegroundSave(){
      if(root==null)return;
      boolean pending=sessionSaveQueued||viewportSaveQueued;

@@ -1906,7 +1906,12 @@ public class MainActivity extends Activity {
      d.show();d.getWindow().setLayout(-1,-2);
  }
  private void securityEventRow(LinearLayout group,String name,LinkSecurityStats.Snapshot snapshot,LinkSecurityStats.Event event){
-     shieldCheck(group,"shield",name,"За текущий запуск",Long.toString(snapshot.get(event)),teal);
+     LinearLayout item=settingsRow(group,"shield",name,"За текущий запуск");item.setBackgroundColor(Color.TRANSPARENT);
+     String count=Long.toString(snapshot.get(event));
+     TextView value=label(count,16,teal);value.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+     value.setContentDescription(name+": "+count);
+     value.setMaxWidth(dp(112));value.setPadding(dp(6),0,dp(4),0);
+     item.addView(value,new LinearLayout.LayoutParams(-2,-2));
  }
  void shieldSettings(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 3.0",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));

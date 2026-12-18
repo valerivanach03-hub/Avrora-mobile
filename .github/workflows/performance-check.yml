@@ -54,6 +54,8 @@ jobs:
         run: node tests/privacy-fingerprint.test.js
       - name: Test multimedia blob retention
         run: node tests/blob-capture.test.js
+      - name: Test signed release metadata gate
+        run: python3 .github/scripts/test_release_integrity.py
       - name: Verify complete update history
         run: python3 tests/check-release-history.py
       - name: Test frame report parser

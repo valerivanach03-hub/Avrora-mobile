@@ -1,7 +1,7 @@
 package com.avrora.mobile;
 import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.net.Uri; import android.view.*; import android.view.inputmethod.*; import android.webkit.*; import android.widget.*; import java.util.*; import java.io.*;
 public class MainActivity extends Activity {
- int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; AddressField address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true,autoCleanEnabled,exitCleaning,acceptSiteCookies=true,cleanEnteredLinks,antiFingerprint; private int autoCleanMask; private boolean allowSiteFiles=true; private Set<String> blockedFileOrigins=Collections.emptySet(); String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
+ int bg=0xff0e131b, panel=0xff14212b, teal=0xff55d6d5, fg=Color.WHITE, muted=0xffa0b5bf, line=0xff293c48; android.util.LruCache<Tab,android.graphics.Bitmap> previews=new android.util.LruCache<>(12); LinearLayout root,bar; DynamicChrome dynamicChrome; boolean dynamicNavigation=true,fullScreen=false; FrameLayout frame; AddressField address; ProgressBar progress; Button tabs; ArrayList<Tab> pages=new ArrayList<>(); Tab current; WebView active; volatile boolean shield=true,shieldPopups=true,shieldCosmetic=true; volatile Set<String> shieldExceptions=Collections.emptySet(); private volatile Map<String,Integer> siteDisabled=Collections.emptyMap(); private volatile Set<String> extraShieldHosts=Collections.emptySet(); private boolean filterUpdateBusy; final NetworkDiagnostics networkDiagnostics=new NetworkDiagnostics(); final LinkSecurityStats linkSecurityStats=new LinkSecurityStats(); final java.util.concurrent.atomic.AtomicLong popupBlocked=new java.util.concurrent.atomic.AtomicLong(),redirectBlocked=new java.util.concurrent.atomic.AtomicLong(),unsafeBlocked=new java.util.concurrent.atomic.AtomicLong(); long lastSecurityNotice=0,lastPopupTime=-10000; boolean eco=true,restoring=false,stopped=false,destroying=false; private boolean recordHistory=true,autoCleanEnabled,exitCleaning,acceptSiteCookies=true,cleanEnteredLinks,antiFingerprint; private int autoCleanMask; private boolean allowSiteFiles=true; private Set<String> blockedFileOrigins=Collections.emptySet(); String cachedLogo; static final int MAX_TABS=40; static final String SESSION="session_v1";
  private static final class PageFilter {
      final String url,host;final boolean allowed;
      PageFilter(String url,String host,boolean allowed){this.url=url;this.host=host;this.allowed=allowed;}
@@ -155,14 +155,14 @@ public class MainActivity extends Activity {
  });WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
- public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&blockRiskyNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){unsafeBlocked.incrementAndGet();if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
+ public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&blockRiskyNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){linkSecurityStats.record(LinkSecurityStats.Event.UNSUPPORTED_LINK);unsafeBlocked.incrementAndGet();if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
      if(t.web==v&&!destroying&&sitePopups(t.url)&&ShieldRules.blockedRedirect(t.url,r.getUrl().toString(),r.hasGesture())){
          redirectBlocked.incrementAndGet();
          if(v==active)securityNotice("Рекламное перенаправление заблокировано");
          return true;
      }
      t.homeRequested=false;
- }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(blockRiskyNavigation(t,v,url,false,false))return true;if(handlePlayNavigation(t,v,url,false,true))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
+ }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(blockRiskyNavigation(t,v,url,false,false))return true;if(handlePlayNavigation(t,v,url,false,true))return true;if(!secureUrl(url)){linkSecurityStats.record(LinkSecurityStats.Event.UNSUPPORTED_LINK);return true;}t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
      Uri uri=r.getUrl();
      if(!BrowserSecurity.allowedResourceScheme(uri.getScheme())){
@@ -517,16 +517,19 @@ public class MainActivity extends Activity {
      boolean excessive=source.redirectBudget.blocked(redirect,gesture,SystemClock.elapsedRealtime());
      if(blockDeceptiveDestination(view,url))return true;
      if(!excessive)return false;
+     linkSecurityStats.record(LinkSecurityStats.Event.REDIRECT_LIMIT);
      showBlockedDestination(view,ExternalAppLink.warningHost(url),"Слишком много перенаправлений","За короткое время обнаружена длинная цепочка серверных переходов. Avrora остановила загрузку; это не обязательно означает фишинг.");
      return true;
  }
  private boolean blockDeceptiveDestination(WebView view,String url){
      if(ExternalAppLink.suspiciousDestination(url)){
+         linkSecurityStats.record(LinkSecurityStats.Event.DECEPTIVE_LINK);
          showBlockedDestination(view,ExternalAppLink.warningHost(url),"Возможная подмена домена","Адрес содержит признаки имитации известного сервиса. Avrora остановила переход.");
          return true;
      }
      String nested=ExternalAppLink.suspiciousNestedHost(url);
      if(nested==null)return false;
+     linkSecurityStats.record(LinkSecurityStats.Event.NESTED_LINK);
      showBlockedDestination(view,nested,"Подозрительный вложенный адрес","В параметре перенаправления обнаружен домен с признаками подмены. Avrora не стала открывать ссылку.");
      return true;
  }
@@ -1130,6 +1133,7 @@ public class MainActivity extends Activity {
      t=t.trim();if(t.isEmpty()||current==null||active==null||destroying)return;
      if(entered&&ExternalAppLink.externalScheme(t)){
          if(!handlePlayNavigation(current,active,t,true)){
+             linkSecurityStats.record(LinkSecurityStats.Event.UNSUPPORTED_LINK);
              showBlockedDestination(active,"","Недопустимый тип ссылки","Avrora не разрешает запуск неизвестных приложений, локальных ресурсов или непроверенных команд.");
          }
          if(address!=null)address.cancelEditing();
@@ -1763,6 +1767,7 @@ public class MainActivity extends Activity {
          if(current!=null&&active!=null)applyShieldCosmetics(current,active);
      });
      settingsLink(protection,"settings","Настройки Shield 3.0","Фильтры и исключения",()->{d.dismiss();shieldSettings();});
+     settingsLink(protection,"shield","Центр безопасности ссылок","Переходы, загрузки и APK",()->{d.dismiss();linkSecurityCenter(this::settings);});
      settingsToggle(protection,"leaf","Eco","Адаптивная экономия ресурсов",eco,on->{
          eco=on;applyEco();prefs.edit().putBoolean("eco",on).apply();
      });
@@ -1868,6 +1873,41 @@ public class MainActivity extends Activity {
      if(!host.isEmpty()&&siteDisabled.containsKey(host))return "Индивидуальные правила";
      return "Рекламный фильтр активен";
  }
+ private void linkSecurityCenter(Runnable back){
+     Dialog d=new Dialog(this);
+     LinearLayout l=sheet(d,"Центр безопасности ссылок",back);
+     l.setPadding(dp(14),dp(10),dp(14),dp(16));
+     LinearLayout hero=settingsGroup(l,"AVRORA · LINK SECURITY");
+     shieldCheck(hero,"shield","Защита ссылок и файлов","Независимо от рекламных фильтров Shield","✓",teal);
+     TextView note=label("События за текущий запуск обычного окна. Адреса, имена файлов и пакетов не записываются. Приватное окно не включено в статистику.",13,muted);
+     note.setPadding(dp(4),dp(10),dp(4),dp(8));l.addView(note);
+     LinkSecurityStats.Snapshot snapshot=linkSecurityStats.snapshot();
+     LinearLayout links=settingsGroup(l,"Заблокированные переходы");
+     securityEventRow(links,"Подмена домена",snapshot,LinkSecurityStats.Event.DECEPTIVE_LINK);
+     securityEventRow(links,"Вложенные адреса",snapshot,LinkSecurityStats.Event.NESTED_LINK);
+     securityEventRow(links,"Цепочки перенаправлений",snapshot,LinkSecurityStats.Event.REDIRECT_LIMIT);
+     securityEventRow(links,"Неподдерживаемые ссылки",snapshot,LinkSecurityStats.Event.UNSUPPORTED_LINK);
+     LinearLayout files=settingsGroup(l,"Загрузки и файлы");
+     securityEventRow(files,"Заблокированные источники и данные",snapshot,LinkSecurityStats.Event.DOWNLOAD_BLOCK);
+     securityEventRow(files,"Предупреждения о скачивании",snapshot,LinkSecurityStats.Event.DOWNLOAD_WARNING);
+     securityEventRow(files,"Предупреждения об открытии",snapshot,LinkSecurityStats.Event.FILE_OPEN_WARNING);
+     LinearLayout apps=settingsGroup(l,"Проверка APK");
+     securityEventRow(apps,"Совпадение сертификатов",snapshot,LinkSecurityStats.Event.APK_MATCH);
+     securityEventRow(apps,"Издатель не подтверждён",snapshot,LinkSecurityStats.Event.APK_UNKNOWN);
+     securityEventRow(apps,"Установка заблокирована",snapshot,LinkSecurityStats.Event.APK_BLOCK);
+     LinearLayout controls=settingsGroup(l,"Управление");
+     settingsLink(controls,"settings","Внешние приложения","Режим открытия ссылок",()->{d.dismiss();externalLinkSettings();});
+     settingsLink(controls,"download","Загрузки","Список скачанных файлов",()->{d.dismiss();downloads().show();});
+     settingsLink(controls,"refresh","Обновить статистику","Перечитать счётчики",()->{d.dismiss();linkSecurityCenter(back);});
+     settingsLink(controls,"refresh","Сбросить счётчики","Только статистика этого центра",()->{linkSecurityStats.reset();d.dismiss();linkSecurityCenter(back);});
+     TextView disclaimer=label("Счётчики отражают срабатывания правил, а не число подтверждённых угроз. Проверка APK не заменяет антивирус.",12,muted);
+     disclaimer.setPadding(dp(4),dp(10),dp(4),dp(8));l.addView(disclaimer);
+     diagnosticButton(l,"Готово",false,()->{d.dismiss();back.run();});
+     d.show();d.getWindow().setLayout(-1,-2);
+ }
+ private void securityEventRow(LinearLayout group,String name,LinkSecurityStats.Snapshot snapshot,LinkSecurityStats.Event event){
+     shieldCheck(group,"shield",name,"За текущий запуск",Long.toString(snapshot.get(event)),teal);
+ }
  void shieldSettings(){
      Dialog d=new Dialog(this);LinearLayout l=sheet(d,"Shield 3.0",this::settings);l.setPadding(dp(14),dp(10),dp(14),dp(14));
      l.removeViewAt(0);
@@ -1893,6 +1933,7 @@ public class MainActivity extends Activity {
      LinearLayout.LayoutParams statsLp=new LinearLayout.LayoutParams(-1,dp(86));statsLp.topMargin=dp(7);l.addView(statsBottom,statsLp);
      TextView ratio=label("Проверено сетевых запросов: "+snapshot.checked()+(snapshot.checked()==0?"":" · Блокировка: "+String.format(Locale.ROOT,"%.1f%%",snapshot.blockedPercent())),12,muted);ratio.setPadding(dp(3),dp(8),0,dp(6));l.addView(ratio);
      settingsLink(l,"refresh","Обновить статистику","Локальные данные всех вкладок",()->{d.dismiss();shieldSettings();});
+     settingsLink(l,"shield","Центр безопасности ссылок","Отдельная статистика ссылок, файлов и APK",()->{d.dismiss();linkSecurityCenter(this::shieldSettings);});
      LinearLayout filters=settingsGroup(l,"Фильтры и блокировка");
      settingsToggle(filters,"tab-count","Всплывающие окна","Блокировать автоматическое открытие и рекламные переходы",shieldPopups,on->{shieldPopups=on;prefs.edit().putBoolean("shield_popups",on).apply();});
      settingsToggle(filters,"wallpaper","Рекламные блоки","Скрывать элементы рекламы на сайтах",shieldCosmetic,on->{shieldCosmetic=on;prefs.edit().putBoolean("shield_cosmetic",on).apply();if(current!=null&&active!=null)applyShieldCosmetics(current,active);});

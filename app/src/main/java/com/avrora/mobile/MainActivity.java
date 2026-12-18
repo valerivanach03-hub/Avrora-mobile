@@ -155,14 +155,14 @@ public class MainActivity extends Activity {
  });WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setGeolocationEnabled(false);if(Build.VERSION.SDK_INT>=26)s.setSafeBrowsingEnabled(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setCacheMode(WebSettings.LOAD_DEFAULT);CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
  configureFingerprint(t);
  w.setWebViewClient(new WebViewClient(){
- public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
+ public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(r.getUrl().toString())){editQuick();return true;}if(r.isForMainFrame()&&blockDeceptiveDestination(v,r.getUrl().toString()))return true;if(r.isForMainFrame()&&handlePlayNavigation(t,v,r.getUrl().toString(),r.hasGesture(),Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;if(r.isForMainFrame()&&!secureUrl(r.getUrl().toString())){if(v==active)securityNotice("Небезопасный переход заблокирован");return true;}if(r.isForMainFrame()){
      if(t.web==v&&!destroying&&sitePopups(t.url)&&ShieldRules.blockedRedirect(t.url,r.getUrl().toString(),r.hasGesture())){
          redirectBlocked.incrementAndGet();
          if(v==active)securityNotice("Рекламное перенаправление заблокировано");
          return true;
      }
      t.homeRequested=false;
- }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(handlePlayNavigation(t,v,url,false))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
+ }return !r.isForMainFrame()&&!"https".equals(r.getUrl().getScheme());} @Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(v==active&&t==current&&t.url.isEmpty()&&"avrora://quick".equals(url)){editQuick();return true;}if(blockDeceptiveDestination(v,url))return true;if(handlePlayNavigation(t,v,url,false,true))return true;if(!secureUrl(url))return true;t.homeRequested=false;return false;}
  public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
      Uri uri=r.getUrl();
      if(!BrowserSecurity.allowedResourceScheme(uri.getScheme())){
@@ -515,17 +515,26 @@ public class MainActivity extends Activity {
          externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
      }
  }
+ private boolean blockDeceptiveDestination(WebView view,String url){
+     if(!ExternalAppLink.suspiciousDestination(url))return false;
+     unsafeBlocked.incrementAndGet();
+     if(view==active)securityNotice("Подозрительный адрес: возможная подмена домена. Переход заблокирован.");
+     return true;
+ }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
+     return handlePlayNavigation(tab,view,raw,gesture,false);
+ }
+ private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture,boolean redirect){
      if(tab==null||view==null)return false;
      boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
      tab.playPopupUntil=0L;
      if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
      if(!tab.securityError.isEmpty())return !raw.startsWith("https://");
-     if(handleExternalNavigation(tab,view,raw,gesture||popupGesture))return true;
+     boolean userAction=ExternalAppLink.directUserAction(gesture,popupGesture,redirect);
+     if(handleExternalNavigation(tab,view,raw,userAction))return true;
      String id=playAppId(raw);
      if(id==null)return false;
      boolean custom=!raw.startsWith("https://");
-     boolean userAction=gesture||popupGesture;
      int mode=externalMode("com.android.vending");
      if(playPromptVisible||externalPromptVisible)return custom;
      if(!userAction&&!custom)return false;
@@ -1097,6 +1106,7 @@ public class MainActivity extends Activity {
           return;
       }
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
+     if(blockDeceptiveDestination(active,u))return;
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);
      cancelWebFile();

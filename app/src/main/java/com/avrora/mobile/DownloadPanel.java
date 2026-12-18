@@ -192,6 +192,7 @@ final class DownloadPanel {
     private void open(Entry e){
         if(!alive()||a.stopped||!e.complete()||checkingFile)return;
         checkingFile=true;
+        final int openGeneration=generation;
         new Thread(()->{
             int risk=-1;
             try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(e.id))){
@@ -200,7 +201,7 @@ final class DownloadPanel {
             final int checked=risk;
             handler.post(()->{
                 checkingFile=false;
-                if(!alive()||a.stopped)return;
+                if(!alive()||a.stopped||generation!=openGeneration||dialog==null||!dialog.isShowing())return;
                 if(checked<0){toast("Не удалось проверить формат файла.");return;}
                 if(checked>0){
                     AlertDialog warning=new AlertDialog.Builder(a,a.dialogTheme()).setTitle("Открыть потенциально опасный файл?")

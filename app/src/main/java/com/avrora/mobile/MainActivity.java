@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
  }
  // Only hand validated Google Play app details to the official store.
  // Never launch an Intent supplied by a website or relax HTTPS resource policy.
- private static String playAppId(String raw){
+ static String playAppId(String raw){
      if(raw==null||raw.length()>16384)return null;
      try{
          Uri u;
@@ -348,12 +348,12 @@ public class MainActivity extends Activity {
          return id.length()<=255&&id.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")?id:null;
      }catch(Exception e){return null;}
  }
- private boolean launchPlay(String id){
+ static boolean launchPlay(Activity activity,String id){
      try{
          Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id="+id));
          intent.setPackage("com.android.vending");
          intent.addCategory(Intent.CATEGORY_BROWSABLE);
-         startActivity(intent);
+         activity.startActivity(intent);
          return true;
      }catch(ActivityNotFoundException|SecurityException e){return false;}
  }
@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
  private long lastPlayPrompt=-10000L;
  private void finishPlayNavigation(Tab tab,WebView view,String id,boolean custom){
      if(destroying||stopped||current!=tab||active!=view||tab.web!=view)return;
-     if(launchPlay(id)){
+     if(launchPlay(this,id)){
          // A target=_blank click must not leave a blank tab behind.
          if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
              if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
@@ -381,7 +381,7 @@ public class MainActivity extends Activity {
      boolean custom=!raw.startsWith("https://");
      if(gesture||popupGesture){
          if(!custom){
-             if(!launchPlay(id))return false; // Keep the original HTTPS URL.
+             if(!launchPlay(this,id))return false; // Keep the original HTTPS URL.
              if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
                  if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
              });

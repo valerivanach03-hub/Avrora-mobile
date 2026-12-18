@@ -66,7 +66,13 @@ final class SecureDownload {
                 }
                 String encoding=c.getContentEncoding();
                 if(encoding!=null&&!"identity".equalsIgnoreCase(encoding))throw new IOException();
-                long length=c.getContentLengthLong();
+                // getContentLengthLong is not available on every supported Android release.
+                long length=-1L;
+                String declaredLength=c.getHeaderField("Content-Length");
+                if(declaredLength!=null){
+                    length=Long.parseLong(declaredLength.trim());
+                    if(length<0)throw new IOException();
+                }
                 if(length>LIMIT){error="Защищённая загрузка поддерживает файлы до 512 МБ.";throw new IOException();}
                 File dir=a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if(dir==null||(!dir.isDirectory()&&!dir.mkdirs()))throw new IOException();

@@ -425,6 +425,15 @@ public class ShieldSmokeTest {
         expect(DownloadRate.remainingSeconds(1000,1000,300)==-1,true,"finished transfer hides ETA");
         expect(DownloadRate.remainingSeconds(0,Long.MAX_VALUE,1)==Long.MAX_VALUE,true,"large ETA avoids overflow");
         expect("2 мин 5 с".equals(DownloadRate.duration(125)),true,"format ETA");
+        String own="com.avrora.mobile";
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("com.android.providers.media.documents",own,"com.android.providers.media",true),true,"granted document URI");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("com.android.providers.media.documents",own,"com.android.providers.media",false),false,"missing read grant");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("com.avrora.mobile.updates",own,own,true),false,"private update provider");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("com.avrora.mobile.inspectedapks",own,null,true),false,"private APK provider even if unresolved");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("COM.AVRORA.MOBILE.UPDATES",own,null,true),false,"case variant of own authority");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("custom.authority",own,own,true),false,"own provider with alternative authority");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed(null,own,null,true),false,"missing authority");
+        expect(SitePermissionPolicy.pickerAuthorityAllowed("com.avrora.mobileother",own,"com.avrora.mobileother",true),true,"distinct provider");
         System.out.println("Shield rule and URL smoke tests passed");
     }
 }

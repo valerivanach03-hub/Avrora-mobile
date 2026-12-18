@@ -102,10 +102,11 @@ public final class PrivateActivity extends Activity {
             web.setWebViewClient(new WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                     String url=r.getUrl().toString();
-                    if(r.isForMainFrame()&&handlePlayLink(v,url,r.hasGesture()))return true;
+                    if(r.isForMainFrame()&&blockDeceptiveDestination(url))return true;
+                    if(r.isForMainFrame()&&handlePlayLink(v,url,ExternalAppLink.directUserAction(r.hasGesture(),false,android.os.Build.VERSION.SDK_INT>=24&&r.isRedirect())))return true;
                     return !BrowserSecurity.validHttps(url);
                 }
-                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return !BrowserSecurity.validHttps(url);}
+                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return blockDeceptiveDestination(url)||!BrowserSecurity.validHttps(url);}
                 @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
                 @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
@@ -142,6 +143,16 @@ public final class PrivateActivity extends Activity {
     }
     // External apps are outside the disposable private profile. Never hand
     // a website's Intent directly to Android, and always ask before leaving.
+    private long lastDeceptiveWarning=-10000L;
+    private boolean blockDeceptiveDestination(String url){
+        if(!ExternalAppLink.suspiciousDestination(url))return false;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now-lastDeceptiveWarning>=3000L&&!closing&&!isFinishing()){
+            lastDeceptiveWarning=now;
+            Toast.makeText(this,"Подозрительный адрес: возможная подмена домена. Переход заблокирован.",Toast.LENGTH_LONG).show();
+        }
+        return true;
+    }
     private boolean handlePlayLink(WebView view,String raw,boolean gesture){
         if(closing||isFinishing()||web!=view)return false;
         ExternalAppLink link=MainActivity.externalLink(raw);
@@ -193,6 +204,7 @@ public final class PrivateActivity extends Activity {
         String t=address.getText().toString().trim();if(t.isEmpty())return;
         if((t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&MainActivity.externalLink(t)!=null))&&handlePlayLink(web,t,true))return;
         String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+android.net.Uri.encode(t));
+        if(blockDeceptiveDestination(u))return;
         if(!BrowserSecurity.validHttps(u)){Toast.makeText(this,"Небезопасный адрес",Toast.LENGTH_SHORT).show();return;}
         if(cleanLinks)u=LinkPrivacy.clean(u);
         address.setPageAddress(u,true);web.loadUrl(u);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();

@@ -1068,7 +1068,19 @@ public class MainActivity extends Activity {
      Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
      try{photoPickerOpen=true;startActivityForResult(i,PHOTO_PICK_REQUEST);}catch(RuntimeException e){photoPickerOpen=false;Toast.makeText(this,"Галерея недоступна",Toast.LENGTH_SHORT).show();}
  }
- boolean validContentUri(Uri u){return u!=null&&"content".equals(u.getScheme())&&u.getAuthority()!=null;}
+ boolean validContentUri(Uri u){
+     if(u==null||!"content".equals(u.getScheme())||u.getAuthority()==null||u.getAuthority().isEmpty()||u.getUserInfo()!=null)return false;
+     String authority=u.getAuthority();
+     // Never return our own private providers to untrusted web content,
+     // even if a malicious picker returns an apparently readable URI.
+     if(authority.equals(getPackageName())||authority.startsWith(getPackageName()+"."))return false;
+     try{
+         android.content.pm.ProviderInfo provider=getPackageManager().resolveContentProvider(authority,0);
+         if(provider!=null&&getPackageName().equals(provider.packageName))return false;
+         // A picker must grant read access to the specific returned content.
+         return checkUriPermission(u,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+     }catch(RuntimeException denied){return false;}
+ }
  boolean validPhoto(Uri u){if(!validContentUri(u))return false;try{String type=getContentResolver().getType(u);return type!=null&&type.startsWith("image/");}catch(RuntimeException e){return false;}}
  void receiveSearchPhoto(int result,Intent data){
      photoPickerOpen=false;if(result!=RESULT_OK||data==null||current==null||destroying)return;

@@ -364,7 +364,6 @@
       if(text.length>4000)return false;
       return adText(text,siteSpecific&&topHit,standalone===undefined?hasLabel(el):standalone);
     }
-    const dismissedSubscriptions=new WeakMap();
     function dismissSubscription(el,facts){
       if(mode!=="rutube"||!el||hidden.has(el)||el.matches("html,body,"+SUB_CONTENT))return false;
       const m=measure(el,facts),style=m.style,rect=m.rect;
@@ -374,14 +373,10 @@
       if(el.querySelector(SUB_CONTENT))return false;
       const text=renderedText(el,m);
       if(!rutubeSubscriptionBox(text,rect,innerWidth,innerHeight,positioned,false))return false;
-      // Use the site's own close action when available. It also removes
-      // the backdrop, focus trap and any scroll lock.
-      const close=subscriptionClose(el);
-      if(close){
-        const now=Date.now(),last=dismissedSubscriptions.get(close);
-        if(last===undefined||now-last>=2000){dismissedSubscriptions.set(close,now);close.click();}
-        return true;
-      }
+      // Never activate a website control on behalf of the user. Labels
+      // do not prove that a handler only closes a dialog. Keep a
+      // dismissible modal visible rather than hiding its close control.
+      if(subscriptionClose(el))return true;
       // Only hide a self-contained fixed dialog/overlay with the exact
       // promo text. Never hide a page shell or a separate, unrelated backdrop.
       if(covers(rect,innerWidth,innerHeight)&&style.position==="fixed"

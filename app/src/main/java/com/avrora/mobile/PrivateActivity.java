@@ -31,7 +31,7 @@ public final class PrivateActivity extends Activity {
     private WebStorage privateStorage;
     private boolean cleanLinks;
     private AddressField address;
-    private boolean closing;
+    private volatile boolean closing;
     private boolean playPromptVisible;
     private long lastPlayPrompt=-10000L;
     private int bg,panel,fg;
@@ -86,6 +86,8 @@ public final class PrivateActivity extends Activity {
             privateCookies.setAcceptCookie(prefs.getBoolean("privacy_accept_cookies",true));
             privateCookies.setAcceptThirdPartyCookies(web,false);
             WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+            // Legacy WebView form storage must not retain private inputs.
+            s.setSaveFormData(false);
             s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
             s.setGeolocationEnabled(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -101,16 +103,17 @@ public final class PrivateActivity extends Activity {
             final boolean filter=prefs.getBoolean("shield",true);
             web.setWebViewClient(new WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                    if(closing)return true;
                     String url=r.getUrl().toString();
                     if(r.isForMainFrame()&&blockRiskyNavigation(url,r.hasGesture(),android.os.Build.VERSION.SDK_INT>=24&&r.isRedirect()))return true;
                     if(r.isForMainFrame()&&handlePlayLink(v,url,ExternalAppLink.directUserAction(r.hasGesture(),false,android.os.Build.VERSION.SDK_INT>=24&&r.isRedirect())))return true;
                     return !BrowserSecurity.validHttps(url);
                 }
-                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return blockDeceptiveDestination(url)||!BrowserSecurity.validHttps(url);}
+                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return closing||blockDeceptiveDestination(url)||!BrowserSecurity.validHttps(url);}
                 @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
                 @Override public void onSafeBrowsingHit(WebView v,WebResourceRequest r,int type,SafeBrowsingResponse callback){if(android.os.Build.VERSION.SDK_INT>=27)callback.backToSafety(false);}
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-                    if(!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme()))
+                    if(closing||!BrowserSecurity.allowedResourceScheme(r.getUrl().getScheme()))
                         return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                     if(!r.isForMainFrame()&&filter&&ShieldRules.blockedRequest(r.getUrl().getHost(),r.getUrl().getPath()))
                         return new WebResourceResponse("text/plain","UTF-8",204,"No Content",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
@@ -128,7 +131,7 @@ public final class PrivateActivity extends Activity {
                 @Override public boolean onShowFileChooser(WebView v,ValueCallback<android.net.Uri[]> c,FileChooserParams p){c.onReceiveValue(null);return true;}
             });
             web.setDownloadListener((u,a,d,m,l)->Toast.makeText(this,"Загрузки в приватном окне отключены",Toast.LENGTH_SHORT).show());
-            LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);root.setSaveEnabled(false);
+            LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);root.setSaveEnabled(false);root.setSaveFromParentEnabled(false);if(android.os.Build.VERSION.SDK_INT>=26)root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);if(android.os.Build.VERSION.SDK_INT>=29)root.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
             TextView title=new TextView(this);title.setText("AVRORA · Приватное окно");title.setTextColor(0xff55d6d5);title.setTextSize(17);title.setPadding(dp(12),dp(10),dp(12),dp(6));root.addView(title);
             LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(6),0,dp(6),dp(6));
             bar.addView(button("‹",()->{if(web!=null&&web.canGoBack())web.goBack();else finish();}),new LinearLayout.LayoutParams(dp(42),dp(46)));
@@ -245,7 +248,14 @@ public final class PrivateActivity extends Activity {
     @Override public void onBackPressed(){if(address!=null&&address.cancelEditing())return;if(web!=null&&web.canGoBack())web.goBack();else finish();}
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
-    @Override protected void onStop(){super.onStop();finish();}
+    @Override protected void onStop(){
+        // Stop new private navigation as soon as the window leaves the foreground.
+        closing=true;
+        if(web!=null){
+            try{web.stopLoading();web.onPause();}catch(RuntimeException ignored){}
+        }
+        super.onStop();finish();
+    }
     @Override protected void onDestroy(){
         closing=true;
         if(web!=null){

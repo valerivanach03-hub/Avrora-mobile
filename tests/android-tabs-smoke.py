@@ -207,7 +207,11 @@ def check_link_security():
         # Emulator images without Play must fall back to the canonical website.
         find_node("https://play.google.com/store/apps/details?id=com.example.app")
         print("Canonical HTTPS fallback without Play confirmation passed")
-    tap("Главная", "content-desc")
+        # Dynamic chrome deliberately hides the native bottom toolbar on
+        # web pages. Use Android Back to return from the fallback page
+        # to the home page instead of tapping a hidden Home button.
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        find_nodes(("Адрес или поиск", "text"), ("Вкладки", "content-desc"))
     open_tabs(3, "Готово")
     print("Link Security warning, counters and reset passed")
 

@@ -27,28 +27,29 @@ final class BlobDownload {
     private ProgressDialog progress;
     private Dialog confirm;
     private boolean running;
+    private int approvedRisk;
     private final Runnable timeout=()->fail("Время загрузки истекло.");
     BlobDownload(MainActivity a,DownloadManager manager,Runnable finished){this.a=a;this.manager=manager;this.finished=finished;}
     boolean busy(){return running||confirm!=null;}
     private boolean alive(){return !a.destroying&&!a.isFinishing()&&!a.isDestroyed();}
     private void toast(String text){if(alive())Toast.makeText(a,text,Toast.LENGTH_LONG).show();}
-    private boolean samePage(){return alive()&&source!=null&&source==a.active&&tab==a.current&&tab!=null&&tab.web==source&&tab.navigationGeneration==navigation&&page.equals(source.getUrl())&&origin.equals(a.origin(page));}
-    void offer(WebView w,String link,String filename,String type,long length){
+    private boolean samePage(){return alive()&&!a.stopped&&source!=null&&source==a.active&&tab==a.current&&tab!=null&&tab.web==source&&tab.navigationGeneration==navigation&&page.equals(source.getUrl())&&origin.equals(a.origin(page));}
+    void offer(WebView w,String link,String filename,String type,long length,int risk){
         if(!alive()||w!=a.active||a.current==null)return;
         String p=w.getUrl(),o=a.origin(p);
-        if(o.isEmpty()||!BrowserSecurity.validHttps(p)||link.length()>2048||!link.startsWith("blob:"+o+"/")){
+        if(o.isEmpty()||!DownloadSecurity.validSource(p)||link.length()>2048||!link.startsWith("blob:"+o+"/")){
             toast("Временная ссылка не принадлежит текущему защищённому сайту.");return;
         }
         try{java.net.URI inner=new java.net.URI(link.substring(5));if(!o.equals(a.origin(inner.toString()))||inner.getRawUserInfo()!=null)throw new IOException();}
         catch(Exception e){toast("Некорректная ссылка на файл.");return;}
         if(length>LIMIT){toast("Временные файлы поддерживаются до 32 МБ.");return;}
-        source=w;page=p;origin=o;url=link;name=filename;mime=cleanMime(type);tab=a.current;navigation=tab.navigationGeneration;
+        source=w;page=p;origin=o;url=link;name=filename;mime=cleanMime(type);tab=a.current;navigation=tab.navigationGeneration;approvedRisk=risk;
         key="__avroraDownload"+UUID.randomUUID().toString().replace("-","");
         // Start retaining the offered Blob before waiting for user confirmation.
         // No file is written until the user accepts.
         String script="(function(){var k="+JSONObject.quote(key)+",u="+JSONObject.quote(url)+",o="+JSONObject.quote(origin)+";if(location.origin!==o)return false;var s={status:'waiting'};window[k]=s;function ready(b){if(!(b instanceof Blob)||b.size<1){s.status='empty';return;}if(b.size>"+LIMIT+"){s.status='large';return;}s.blob=b;s.size=b.size;s.mime=b.type;s.status='ready';}var kept=window.__avroraBlobCapture&&window.__avroraBlobCapture.take(u);if(kept){ready(kept);}else{fetch(u).then(function(r){if(!r.ok)throw Error();return r.blob();}).then(ready).catch(function(){s.status='unavailable';});}return true;})()";
         try{source.evaluateJavascript(script,null);}catch(RuntimeException e){fail("Не удалось прочитать временную ссылку.");return;}
-        confirm=DownloadConfirm.create(a,name,Uri.parse(p).getHost(),length,true,this::start);
+        confirm=DownloadConfirm.create(a,name,ExternalAppLink.warningHost(p),length,true,risk,this::start);
         confirm.setOnDismissListener(x->{confirm=null;if(!running)cleanup();});DownloadConfirm.show(a,confirm);
     }
     private String cleanMime(String type){return type!=null&&type.matches("[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+")?type:"application/octet-stream";}
@@ -78,7 +79,9 @@ final class BlobDownload {
                 if("unavailable".equals(status)){fail("Временная ссылка уже недоступна. Обновите страницу и повторите скачивание.");return;}
                 if(!"ready".equals(status))throw new IOException();
                 total=o.getLong("size");if(total<=0||total>LIMIT)throw new IOException();
-                if("application/octet-stream".equals(mime))mime=cleanMime(o.optString("mime"));
+                String actualMime=cleanMime(o.optString("mime"));
+                if(DownloadSecurity.risk(url,name,null,actualMime)>approvedRisk){fail("Тип временного файла изменился на потенциально опасный. Загрузка отменена.");return;}
+                if("application/octet-stream".equals(mime))mime=actualMime;
                 if(progress!=null)progress.setIndeterminate(false);requestChunk();
             }catch(Exception ex){fail("Не удалось прочитать данные временного файла.");}
         });

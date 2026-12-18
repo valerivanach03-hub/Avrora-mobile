@@ -33,8 +33,22 @@ final class ExternalAppLink {
             return matches(id,"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")&&id.length()<=255?id:null;
         }catch(Exception ignored){return null;}
     }
-    // Detect explicit impersonation of supported service hosts in the authority,
-    // not in a page path or query. This is a local heuristic, not a reputation list.
+    private static final String[] PROTECTED_HOSTS={"google.com","youtube.com","youtu.be","t.me","telegram.org","wa.me","whatsapp.com","rustore.ru"};
+    // Deliberately limited confusable mapping; ordinary international domains
+    // remain usable. Never treat a matching skeleton as a trusted host.
+    private static String skeleton(String host){
+        String normalized=java.text.Normalizer.normalize(host,java.text.Normalizer.Form.NFKC).toLowerCase(java.util.Locale.ROOT);
+        StringBuilder out=new StringBuilder();
+        String lookalikes="аеорсхуіјѕӏԁԛαεορικτυχ";
+        String latin="aeopcxyijsldqaeopiktyx";
+        for(int i=0;i<normalized.length();i++){
+            char c=normalized.charAt(i);int n=lookalikes.indexOf(c);
+            out.append(n>=0?latin.charAt(n):c);
+        }
+        return out.toString();
+    }
+    private static boolean under(String host,String domain){return host.equals(domain)||host.endsWith("."+domain);}
+    private static boolean embedded(String host,String domain){return host.startsWith(domain+".")||host.contains("."+domain+".");}
     static boolean suspiciousDestination(String raw){
         if(raw==null||raw.length()>16384)return false;
         try{
@@ -42,21 +56,32 @@ final class ExternalAppLink {
             if(!"https".equalsIgnoreCase(uri.getScheme())&&!"http".equalsIgnoreCase(uri.getScheme()))return false;
             String authority=uri.getRawAuthority();
             if(authority==null)return false;
-            String lower=authority.toLowerCase(java.util.Locale.ROOT);
-            if(lower.indexOf('@')>=0||lower.indexOf('%')>=0)return true;
+            if(authority.indexOf('@')>=0||authority.indexOf('%')>=0)return true;
             String host=uri.getHost();
             if(host==null)host=authority;
-            host=java.net.IDN.toASCII(host,java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(java.util.Locale.ROOT);
-            if(host.endsWith("."))host=host.substring(0,host.length()-1);
-            String[] trusted={"google.com","youtube.com","youtu.be","t.me","telegram.org","wa.me","whatsapp.com","rustore.ru"};
-            for(String domain:trusted){
-                if(host.equals(domain)||host.endsWith("."+domain))return false;
-            }
-            for(String domain:trusted){
-                if(host.startsWith(domain+".")||host.contains("."+domain+"."))return true;
+            String ascii=java.net.IDN.toASCII(host,java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(java.util.Locale.ROOT);
+            if(ascii.endsWith("."))ascii=ascii.substring(0,ascii.length()-1);
+            for(String domain:PROTECTED_HOSTS)if(under(ascii,domain))return false;
+            String unicode=java.net.IDN.toUnicode(ascii);
+            String folded=skeleton(unicode);
+            for(String domain:PROTECTED_HOSTS){
+                if(embedded(ascii,domain)||under(folded,domain)||embedded(folded,domain))return true;
             }
         }catch(Exception ignored){}
         return false;
+    }
+    // Display only the authority in a warning, never query strings or credentials.
+    static String warningHost(String raw){
+        try{
+            URI uri=new URI(raw);
+            String host=uri.getHost();
+            if(host==null){
+                String authority=uri.getRawAuthority();
+                if(authority==null)return "";
+                host=authority.substring(authority.lastIndexOf('@')+1);
+            }
+            return java.net.IDN.toASCII(host,java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(java.util.Locale.ROOT);
+        }catch(Exception ignored){return "";}
     }
     static boolean directUserAction(boolean gesture,boolean popupGesture,boolean redirect){
         return !redirect&&(gesture||popupGesture);

@@ -60,6 +60,20 @@ def open_tabs(count, action=None, attribute="text"):
     else:
         tap(action, attribute, require=((f"Вкладки · {count}", "text"),))
 
+def check_external_link_confirmation():
+    # Exercise the actual address field and Android dialog without relying
+    # on a network connection or an installed third-party application.
+    tap("Главная", "content-desc")
+    tap("Адрес или поиск")
+    adb("shell", "input", "text", "tg://resolve?domain=durov")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    find_nodes(("Открыть Telegram?", "text"), ("https://t.me/durov", "text"),
+               ("На сайте", "text"), ("Открыть", "text"), ("Отмена", "text"))
+    tap("Отмена", require=(("Открыть Telegram?", "text"),))
+    find_nodes(("Вкладки", "content-desc"), ("Адрес или поиск", "text"))
+    open_tabs(3, "Готово")
+    print("External Telegram link confirmation and cancellation preserved tab session")
+
 def create_tabs():
     for count in range(1, 4):
         open_tabs(count, "+ Новая вкладка")
@@ -111,6 +125,8 @@ if __name__ == "__main__":
             find_node("Вкладки", "content-desc")
     elif sys.argv[1:] == ["stress"]:
         stress_tabs()
+    elif sys.argv[1:] == ["external"]:
+        check_external_link_confirmation()
     elif sys.argv[1:] == ["verify"]:
         check_tabs()
         tap("Меню", "content-desc")
@@ -184,5 +200,5 @@ if __name__ == "__main__":
         open_tabs(3, "Готово")
         print("Normal tab session preserved after private-window attempt")
     else:
-        raise SystemExit("use create, benchmark, verify or stress")
+        raise SystemExit("use create, benchmark, verify, stress or external")
     print("Tab UI check passed:", sys.argv[1])

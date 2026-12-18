@@ -60,25 +60,54 @@ def open_tabs(count, action=None, attribute="text"):
     else:
         tap(action, attribute, require=((f"Вкладки · {count}", "text"),))
 
+def tap_scroll_setting(value):
+    # Some settings are below the fold on smaller emulator displays.
+    for _ in range(7):
+        xml = adb("shell", "rm -f /sdcard/avrora-smoke.xml && uiautomator dump /sdcard/avrora-smoke.xml >/dev/null && cat /sdcard/avrora-smoke.xml")
+        nodes = list(ET.fromstring(xml).iter("node"))
+        match = next((n for n in nodes if n.get("text") == value), None)
+        if match is not None:
+            tap_node(match)
+            return
+        scroll = next((n for n in nodes if n.get("scrollable") == "true"), None)
+        if scroll is None:
+            break
+        left, top, right, bottom = map(int, re.findall(r"\d+", scroll.attrib["bounds"]))
+        x = (left+right)//2
+        adb("shell", "input", "swipe", str(x), str(top+(bottom-top)*4//5),
+            str(x), str(top+(bottom-top)//5), "350")
+        time.sleep(1)
+    raise AssertionError("Settings item not found: "+value)
+
 def check_external_link_confirmation():
     # Select and persist browser-only mode, then restore the safe default.
     tap("Меню", "content-desc")
     tap("Настройки")
-    tap("Внешние приложения")
+    tap_scroll_setting("Внешние приложения")
     find_nodes(("Спрашивать", "text"), ("Открывать автоматически", "text"),
                ("Оставаться в браузере", "text"))
     tap("Оставаться в браузере")
     find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
-    tap("Готово")
-    tap("Внешние приложения")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap_scroll_setting("Внешние приложения")
     find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
     tap("Открывать автоматически")
     find_node("✓ Выбрано · Только после действия пользователя; без подтверждения")
     tap("Спрашивать")
     find_node("✓ Выбрано · Подтверждать переход в приложение")
-    tap("Готово")
-    tap("Готово")
-    print("All external link settings selected; selection preserved across settings reopen")
+    tap_scroll_setting("Telegram")
+    find_node("✓ Выбрано · Спрашивать")
+    tap("Оставаться в браузере")
+    find_node("✓ Выбрано · Использовать HTTPS-версию")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap_scroll_setting("Telegram")
+    find_node("✓ Выбрано · Использовать HTTPS-версию")
+    tap("Общая настройка")
+    find_node("✓ Выбрано · Спрашивать")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap_scroll_setting("Готово")
+    print("Global and Telegram settings selected, persisted and restored to inheritance")
     # Exercise the actual address field and Android dialog without relying
     # on a network connection or an installed third-party application.
     tap("Главная", "content-desc")

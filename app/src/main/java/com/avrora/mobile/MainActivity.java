@@ -357,6 +357,52 @@ public class MainActivity extends Activity {
          return true;
      }catch(ActivityNotFoundException|SecurityException e){return false;}
  }
+ static ExternalAppLink externalLink(String raw){
+     if(raw==null)return null;
+     if(!raw.startsWith("intent://"))return ExternalAppLink.parse(raw);
+     if(raw.length()>16384)return null;
+     try{
+         Intent parsed=Intent.parseUri(raw,Intent.URI_INTENT_SCHEME);
+         ExternalAppLink link=ExternalAppLink.parse(parsed.getDataString());
+         return link!=null&&link.packageName.equals(parsed.getPackage())?link:null;
+     }catch(Exception ignored){return null;}
+ }
+ static boolean launchExternal(Activity activity,ExternalAppLink link){
+     try{
+         Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse(link.appUrl));
+         i.setPackage(link.packageName);i.addCategory(Intent.CATEGORY_BROWSABLE);
+         activity.startActivity(i);return true;
+     }catch(ActivityNotFoundException|SecurityException e){return false;}
+ }
+ private boolean externalPromptVisible;
+ private long lastExternalPrompt=-10000L;
+ private boolean handleExternalNavigation(Tab tab,WebView view,String raw,boolean gesture){
+     ExternalAppLink link=externalLink(raw);
+     if(link==null)return false;
+     boolean custom=!raw.startsWith("https://");
+     if(!gesture)return custom;
+     long now=SystemClock.elapsedRealtime();
+     if(externalPromptVisible||now-lastExternalPrompt<1500L)return custom;
+     lastExternalPrompt=now;externalPromptVisible=true;
+     final long generation=tab.navigationGeneration;
+     Runnable website=()->{
+         if(!destroying&&current==tab&&active==view&&tab.navigationGeneration==generation)
+             go(custom?link.webUrl:raw);
+     };
+     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть "+link.label+"?")
+         .setMessage(link.webUrl)
+         .setNegativeButton("Отмена",null)
+         .setNeutralButton("На сайте",(d,w)->website.run())
+         .setPositiveButton("Открыть",(d,w)->{
+             if(destroying||stopped||current!=tab||active!=view||tab.navigationGeneration!=generation)return;
+             if(!launchExternal(this,link)){website.run();return;}
+             if(tab.url.isEmpty()&&!tab.openerId.isEmpty())root.post(()->{
+                 if(!destroying&&current==tab&&tab.web==view&&tab.url.isEmpty()&&pages.contains(tab))closeTab(tab);
+             });
+         }).create();
+     dialog.setOnDismissListener(d->externalPromptVisible=false);dialog.show();
+     return true;
+ }
  private boolean playPromptVisible;
  private long lastPlayPrompt=-10000L;
  private void finishPlayNavigation(Tab tab,WebView view,String id,boolean custom){
@@ -376,6 +422,7 @@ public class MainActivity extends Activity {
      boolean popupGesture=tab.playPopupUntil>0&&SystemClock.elapsedRealtime()<=tab.playPopupUntil&&tab.url.isEmpty();
      tab.playPopupUntil=0L;
      if(destroying||stopped||tab!=current||view!=active||tab.web!=view)return false;
+     if(handleExternalNavigation(tab,view,raw,gesture||popupGesture))return true;
      String id=playAppId(raw);
      if(id==null)return false;
      boolean custom=!raw.startsWith("https://");
@@ -938,7 +985,7 @@ public class MainActivity extends Activity {
  private void go(String t,boolean entered){
      final long commandAt=SystemClock.elapsedRealtime();
      t=t.trim();if(t.isEmpty()||current==null||active==null||destroying)return;
-     if(entered&&(t.startsWith("market://")||t.startsWith("intent://"))&&handlePlayNavigation(current,active,t,true))return;
+     if(entered&&(t.startsWith("market://")||t.startsWith("intent://")||(!t.startsWith("https://")&&externalLink(t)!=null))&&handlePlayNavigation(current,active,t,true))return;
      String u=t.startsWith("https://")?t:t.startsWith("http://")?"https://"+t.substring(7):(!t.contains(" ")&&t.contains(".")?"https://"+t:"https://yandex.ru/search/?text="+Uri.encode(t));
      if(!secureUrl(u)){securityNotice("Некорректный или небезопасный адрес");return;}
      if(entered&&cleanEnteredLinks)u=LinkPrivacy.clean(u);

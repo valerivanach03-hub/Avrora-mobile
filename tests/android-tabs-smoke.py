@@ -61,6 +61,24 @@ def open_tabs(count, action=None, attribute="text"):
         tap(action, attribute, require=((f"Вкладки · {count}", "text"),))
 
 def check_external_link_confirmation():
+    # Select and persist browser-only mode, then restore the safe default.
+    tap("Меню", "content-desc")
+    tap("Настройки")
+    tap("Внешние приложения")
+    find_nodes(("Спрашивать", "text"), ("Открывать автоматически", "text"),
+               ("Оставаться в браузере", "text"))
+    tap("Оставаться в браузере")
+    find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
+    tap("Готово")
+    tap("Внешние приложения")
+    find_node("✓ Выбрано · Открывать HTTPS-версию, не запускать приложения")
+    tap("Открывать автоматически")
+    find_node("✓ Выбрано · Только после действия пользователя; без подтверждения")
+    tap("Спрашивать")
+    find_node("✓ Выбрано · Подтверждать переход в приложение")
+    tap("Готово")
+    tap("Готово")
+    print("All external link settings selected; selection preserved across settings reopen")
     # Exercise the actual address field and Android dialog without relying
     # on a network connection or an installed third-party application.
     tap("Главная", "content-desc")

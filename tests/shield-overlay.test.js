@@ -1,6 +1,9 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
-const filter=vm.runInNewContext(fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8"),{URL});
+const source=fs.readFileSync("app/src/main/assets/shield_overlay.js","utf8");
+// Cosmetic filtering must not synthesize website clicks or form submission.
+assert.doesNotMatch(source,/\.\s*(?:click|submit|requestSubmit|dispatchEvent)\s*\(/);
+const filter=vm.runInNewContext(source,{URL});
 assert.equal(filter.adText("РЕКЛАМА\nСкачайте Яндекс Браузер",false,false),true);
 assert.equal(filter.adText("РЕКЛАМА\nERID: abc123",false,false),true);
 assert.equal(filter.adText("РЕКЛАМА",true,true),true);

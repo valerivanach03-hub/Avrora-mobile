@@ -25,7 +25,8 @@ final class PhotoSearch {
     }
     PhotoSearch(MainActivity activity){a=activity;}
     boolean busy(){return job!=null;}
-    private boolean alive(){return !a.destroying&&!a.isFinishing()&&!a.isDestroyed();}
+    void cancelIfOwnerChanged(){Job j=job;if(j!=null&&!current(j))close();}
+    private boolean alive(){return !a.stopped&&!a.destroying&&!a.isFinishing()&&!a.isDestroyed();}
     private boolean current(Job j){return alive()&&job==j&&!j.cancelled&&a.current==j.tab&&a.active==j.view&&j.tab.navigationGeneration==j.generation;}
     void start(Uri uri){
         if(!alive()||busy()||a.current==null||a.active==null||!a.validPhoto(uri))return;

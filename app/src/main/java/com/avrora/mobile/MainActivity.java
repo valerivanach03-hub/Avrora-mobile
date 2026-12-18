@@ -394,6 +394,35 @@ public class MainActivity extends Activity {
      if(current==tab&&opener!=null)select(opener);
      closeTab(tab);
  }
+ private static final int EXTERNAL_ASK=0,EXTERNAL_AUTO=1,EXTERNAL_WEB=2;
+ private static final String[] EXTERNAL_MODE_LABELS={"Спрашивать","Открывать автоматически","Оставаться в браузере"};
+ private int externalMode(){
+     int mode=prefs.getInt("external_app_mode",EXTERNAL_ASK);
+     return mode>=EXTERNAL_ASK&&mode<=EXTERNAL_WEB?mode:EXTERNAL_ASK;
+ }
+ private void externalWebsite(Tab tab,WebView view,String url){
+     final long generation=tab.navigationGeneration;
+     root.post(()->{
+         if(!destroying&&!stopped&&current==tab&&active==view&&tab.web==view&&tab.navigationGeneration==generation)go(url);
+     });
+ }
+ private void externalLinkSettings(){
+     Dialog d=new Dialog(this);
+     LinearLayout l=sheet(d,"Внешние приложения",this::settings);
+     l.setPadding(dp(16),dp(10),dp(16),dp(16));
+     LinearLayout group=settingsGroup(l,"Открытие ссылок");
+     String[] detail={"Подтверждать переход в приложение","Только после действия пользователя; без подтверждения","Открывать HTTPS-версию, не запускать приложения"};
+     for(int i=0;i<EXTERNAL_MODE_LABELS.length;i++){
+         final int mode=i;
+         settingsLink(group,"settings",EXTERNAL_MODE_LABELS[i],(externalMode()==i?"✓ Выбрано · ":"")+detail[i],()->{
+             prefs.edit().putInt("external_app_mode",mode).apply();d.dismiss();externalLinkSettings();
+         });
+     }
+     TextView note=label("Действует в обычном режиме. В приватном окне всегда требуется подтверждение. Неизвестные схемы и фоновые запуски заблокированы.",12,muted);
+     note.setPadding(dp(4),dp(12),dp(4),dp(8));l.addView(note);
+     diagnosticButton(l,"Готово",false,()->{d.dismiss();settings();});
+     d.show();d.getWindow().setLayout(-1,-2);
+ }
  private boolean externalPromptVisible;
  private long lastExternalPrompt=-10000L;
  private boolean handleExternalNavigation(Tab tab,WebView view,String raw,boolean gesture){
@@ -401,8 +430,19 @@ public class MainActivity extends Activity {
      if(link==null)return false;
      boolean custom=!raw.startsWith("https://");
      if(!gesture)return custom;
+     int mode=externalMode();
+     if(externalPromptVisible||playPromptVisible)return custom;
+     if(mode==EXTERNAL_WEB){
+         if(custom)externalWebsite(tab,view,link.webUrl);
+         return custom;
+     }
+     if(mode==EXTERNAL_AUTO){
+         if(launchExternal(this,link)){markExternalPopup(tab);return true;}
+         if(custom)externalWebsite(tab,view,link.webUrl);
+         return custom;
+     }
      long now=SystemClock.elapsedRealtime();
-     if(externalPromptVisible||playPromptVisible||now-lastExternalPrompt<1500L)return custom;
+     if(now-lastExternalPrompt<1500L)return custom;
      lastExternalPrompt=now;externalPromptVisible=true;
      final long generation=tab.navigationGeneration;
      Runnable website=()->{
@@ -429,9 +469,7 @@ public class MainActivity extends Activity {
          // A target=_blank click must not leave a blank tab behind.
          markExternalPopup(tab);
      }else if(custom){
-         root.post(()->{
-             if(!destroying&&current==tab&&active==view)go("https://play.google.com/store/apps/details?id="+id);
-         });
+         externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
      }
  }
  private boolean handlePlayNavigation(Tab tab,WebView view,String raw,boolean gesture){
@@ -442,23 +480,32 @@ public class MainActivity extends Activity {
      String id=playAppId(raw);
      if(id==null)return false;
      boolean custom=!raw.startsWith("https://");
-     if(gesture||popupGesture){
+     boolean userAction=gesture||popupGesture;
+     int mode=externalMode();
+     if(playPromptVisible||externalPromptVisible)return custom;
+     if(!userAction&&!custom)return false;
+     if(mode==EXTERNAL_WEB){
+         if(custom&&userAction)externalWebsite(tab,view,"https://play.google.com/store/apps/details?id="+id);
+         return custom;
+     }
+     if(mode==EXTERNAL_AUTO&&userAction){
          if(!custom){
-             if(!launchPlay(this,id))return false; // Keep the original HTTPS URL.
+             if(!launchPlay(this,id))return false;
              markExternalPopup(tab);
          }else finishPlayNavigation(tab,view,id,true);
          return true;
      }
-     // Redirects and legacy WebView callbacks do not reliably carry a gesture.
-     // HTTPS stays in the browser; a custom store link needs explicit consent.
-     if(!custom)return false;
+     // No external app launches from redirects without a user confirmation.
      long now=SystemClock.elapsedRealtime();
-     if(!secureUrl(tab.url)||!tab.securityError.isEmpty()||playPromptVisible||externalPromptVisible||now-lastPlayPrompt<3000L)return true;
+     if((!userAction&&(!secureUrl(tab.url)||!tab.securityError.isEmpty()))||now-lastPlayPrompt<1500L)return custom;
      lastPlayPrompt=now;playPromptVisible=true;
      final long generation=tab.navigationGeneration;
      AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Открыть Google Play?")
          .setMessage(id)
          .setNegativeButton("Отмена",null)
+         .setNeutralButton("На сайте",(d,w)->{
+             if(tab.navigationGeneration==generation)externalWebsite(tab,view,custom?"https://play.google.com/store/apps/details?id="+id:raw);
+         })
          .setPositiveButton("Открыть",(d,w)->{
              if(tab.navigationGeneration==generation)finishPlayNavigation(tab,view,id,true);
          }).create();
@@ -1647,6 +1694,7 @@ public class MainActivity extends Activity {
      settingsLink(appearance,"moon","Тема оформления",amoled()?"Black AMOLED":"Dark",()->{d.dismiss();themeSettings();});
      settingsLink(appearance,"wallpaper","Обои","Фон главного экрана",()->{d.dismiss();wallpapers();});
      LinearLayout app=settingsGroup(l,"Приложение");
+     settingsLink(app,"settings","Внешние приложения",EXTERNAL_MODE_LABELS[externalMode()],()->{d.dismiss();externalLinkSettings();});
      settingsLink(app,"refresh","Обновление AVRORA","Проверка новой версии",()->{d.dismiss();if(updater==null)updater=new AvroraUpdater(this);updater.settings();});
      Button done=button("Готово",d::dismiss);
      done.setTextSize(15);done.setGravity(Gravity.CENTER);done.setMinimumHeight(0);done.setMinHeight(0);

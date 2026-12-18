@@ -16,6 +16,7 @@ runs:
               -x "$sdk/build-tools/35.0.0/aapt" &&
               -x "$sdk/build-tools/35.0.0/apksigner" &&
               -x "$sdk/build-tools/35.0.0/zipalign" &&
+              -x "$sdk/build-tools/36.0.0/aapt2" &&
               -x "$sdk/platform-tools/adb" &&
               -x "$sdk/cmdline-tools/latest/bin/sdkmanager" &&
               -s "$sdk/licenses/android-sdk-license" ]]; then
@@ -24,7 +25,7 @@ runs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "Using preinstalled Android SDK 35 and build-tools 35.0.0."
+          echo "Using preinstalled Android SDK 35 and build-tools 35.0.0/36.0.0."
         else
           echo "Required SDK tools or licenses missing; using standard setup."
         fi
@@ -32,9 +33,9 @@ runs:
         echo "SDK preflight: $((SECONDS-start)) s (preinstalled=$ready)" >> "$GITHUB_STEP_SUMMARY"
     - name: Install missing Android SDK tools
       if: steps.sdk.outputs.ready != 'true'
-      uses: android-actions/setup-android@v3
+      uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       with:
-        packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+        packages: 'platform-tools platforms;android-35 build-tools;35.0.0 build-tools;36.0.0'
     - name: Verify Android SDK
       shell: bash
       run: |
@@ -43,4 +44,5 @@ runs:
         "$ANDROID_HOME/build-tools/35.0.0/aapt" version
         "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
         test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+        test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
         "$ANDROID_HOME/platform-tools/adb" version

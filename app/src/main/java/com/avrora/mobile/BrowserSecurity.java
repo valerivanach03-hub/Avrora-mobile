@@ -3,6 +3,14 @@ import java.net.URI;
 import java.net.IDN;
 import java.util.Locale;
 final class BrowserSecurity {
+    // Internal data/blob resources are not network requests. Reject other schemes
+    // independently of optional ad-filter and per-site exceptions.
+    static boolean allowedResourceScheme(String scheme){
+        return "https".equals(scheme)||"data".equals(scheme)||"blob".equals(scheme)||"about".equals(scheme);
+    }
+    static boolean allowPopup(boolean gesture, boolean trustedSource){
+        return gesture&&trustedSource;
+    }
     static boolean validHttps(String raw){
         if(raw==null||raw.length()>16384||!raw.startsWith("https://")||raw.indexOf('\\')>=0)return false;
         for(int i=0;i<raw.length();i++)if(Character.isISOControl(raw.charAt(i))||Character.isWhitespace(raw.charAt(i)))return false;

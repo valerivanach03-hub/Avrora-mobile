@@ -19,6 +19,11 @@ public class ShieldSmokeTest {
         expect(ShieldRules.blocked("accounts.google.com"),false,"login host");
         expect(ShieldRules.blocked("bat.bing.com"),true,"tracker");
         expect(ShieldRules.blocked(null),false,"null");
+        for(String scheme:new String[]{"https","data","blob","about"})expect(BrowserSecurity.allowedResourceScheme(scheme),true,"allowed resource "+scheme);
+        for(String scheme:new String[]{"http","file","content","ftp","javascript","intent",null})expect(BrowserSecurity.allowedResourceScheme(scheme),false,"blocked resource "+scheme);
+        expect(BrowserSecurity.allowPopup(true,true),true,"user initiated HTTPS popup");
+        expect(BrowserSecurity.allowPopup(false,true),false,"automatic popup");
+        expect(BrowserSecurity.allowPopup(true,false),false,"untrusted popup source");
         expect(BrowserSecurity.validHttps("https://example.org/a?b=c"),true,"valid HTTPS");
         expect(BrowserSecurity.validHttps("https://пример.рф/"),true,"internationalized domain");
         expect(BrowserSecurity.validHttps("https://[::1]:443/"),true,"IPv6");

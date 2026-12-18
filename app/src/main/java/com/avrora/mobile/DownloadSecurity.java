@@ -32,6 +32,13 @@ final class DownloadSecurity {
             suffix(name,ARCHIVE)||suffix(path,ARCHIVE)||suffix(disposition,ARCHIVE))return 1;
         return 0;
     }
+    static boolean safeViewerMime(String mime){
+        if(mime==null)return false;
+        String type=mime.trim().toLowerCase(Locale.ROOT);
+        return type.matches("(?:image|audio|video)/[a-z0-9.+-]+")||
+            type.matches("text/(?:plain|csv)")||
+            type.matches("application/(?:pdf|zip|x-zip-compressed|x-rar-compressed|vnd\\.rar|x-7z-compressed|x-tar|gzip|x-gzip)");
+    }
     static String warning(int risk){
         if(risk>=2)return "Исполняемый файл или установочный пакет. Устанавливайте и открывайте его только из доверенного источника. Содержимое файла не проверено антивирусом.";
         if(risk==1)return "Архив может содержать опасные файлы. Проверяйте его содержимое перед распаковкой.";

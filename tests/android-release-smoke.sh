@@ -90,6 +90,8 @@ check_alive
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-after-upgrade.txt
 python3 tests/android-tabs-smoke.py stress
 check_alive
+python3 tests/android-tabs-smoke.py external
+check_alive
 adb shell dumpsys meminfo "$PACKAGE" > build-smoke/memory-after-stress.txt
 adb shell screencap -p /sdcard/avrora-smoke.png
 adb pull /sdcard/avrora-smoke.png build-smoke/upgrade.png
@@ -102,6 +104,7 @@ adb pull /sdcard/avrora-smoke.png build-smoke/upgrade.png
   echo 'Identical three-cycle tab and settings navigation benchmark completed before and after upgrade.'
   echo 'Cache-only clearing and five repeated tab creation/destruction cycles completed.'
   echo 'Twelve-tab stress workload, three background transitions, process restart and cleanup passed.'
+  echo 'External Telegram link confirmation and cancellation preserved the normal tab session.'
   echo 'Memory dumps before and after the lifecycle workload are snapshots, not proof of leak-free operation.'
   echo 'Startup timings are emulator measurements, not physical-device benchmarks.'
   for label in cold-start resume process-restart reinstall cycle-{1..4} previous-release upgrade; do

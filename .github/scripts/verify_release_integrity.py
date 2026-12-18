@@ -27,6 +27,15 @@ def main():
     badging = subprocess.check_output([str(sdk / "aapt"), "dump", "badging", str(args.apk)], text=True)
     if "package: name='com.avrora.mobile'" not in badging or "application-debuggable" in badging:
         raise SystemExit("Unexpected package or debuggable build")
+    permissions = subprocess.check_output([str(sdk / "aapt"), "dump", "permissions", str(args.apk)], text=True)
+    forbidden = {"android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.INSTALL_PACKAGES",
+                 "android.permission.DELETE_PACKAGES", "android.permission.REQUEST_DELETE_PACKAGES"}
+    declared = set(re.findall(r"uses-permission(?:-sdk-23)?: name='([^']+)'", permissions))
+    if declared & forbidden:
+        raise SystemExit("Package management permissions are not permitted: " + str(declared & forbidden))
+    if not declared or "android.permission.INTERNET" not in declared:
+        raise SystemExit("Could not verify manifest permissions")
+    print("Package installation and deletion permissions absent from final APK")
     if args.test_tamper:
         with tempfile.TemporaryDirectory() as tmp:
             changed = pathlib.Path(tmp) / "tampered-test.apk"
